@@ -81,7 +81,7 @@ def ffmpeg(rotation, device):
     filters = {90: 'transpose=clock,', 180: 'hflip,vflip,', 270: 'transpose=cclock,', 0: ''}
     return ['ffmpeg', '-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1',
             '-flags', 'low_delay', '-probesize', '32', '-analyzeduration', '0',
-            '-f', 'h264', '-i', 'pipe:0', '-an', '-vf', filters[rotation] + 'format(yuv420p)',
+            '-f', 'h264', '-i', 'pipe:0', '-an', '-vf', filters[rotation] + 'format=yuv420p',
             '-threads', '1', '-f', 'v4l2', device]
 
 

@@ -107,6 +107,16 @@ def test(root):
     wait(lambda: len(receiver.store.items())==4,35)
     video=next((root/'media').glob('*.mp4'))
     subprocess.run(['ffprobe','-v','error','-show_entries','stream=codec_name,width,height',str(video)],check=True)
+    if os.getenv('MEOWGI_TEST_CAMERA'):
+        action("Webcam")
+        wait(lambda: bool(receiver.live))
+        time.sleep(3)
+        screen('stream')
+        subprocess.run(['ffmpeg','-v','error','-f','v4l2','-i',os.environ['MEOWGI_TEST_CAMERA'],
+                        '-frames:v','1','-threads','1','build/webcam.png'],check=True,timeout=14)
+        action("Webcam")
+        wait(lambda: not receiver.live)
+        print('PASS: Android MediaCodec -> TLS -> FFmpeg -> /dev/video42 -> frame readback')
     print('PASS: session, process death, pairing, reconnect, 3 photos and MP4',flush=True)
 
 

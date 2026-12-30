@@ -21,7 +21,10 @@ jobs:
           meowgictl --help
       - name: Run transport, clipboard and storage tests
         run: |
-          if test -f tests/run.sh; then xvfb-run -a tests/run.sh; fi
+          xvfb-run -a tests/installed.sh
+          xvfb-run -a tests/run.sh
+      - name: Try a V4L2 loopback on this hosted runner
+        run: tests/loopback.sh
       - name: Allow hardware acceleration on the temporary runner
         run: sudo setfacl -m u:"$USER":rw /dev/kvm
       - name: Android 12 virtual camera, restart and pairing

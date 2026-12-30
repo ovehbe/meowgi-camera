@@ -62,7 +62,14 @@ final class Spool {
             if(n.endsWith(".json")) {
                 try {
                     Item i=new Item(dir,read(file),0);
-                    if(i.bytes.isFile()) pending.put(i.id,i);
+                    if(i.bytes.isFile()) {
+                        pending.put(i.id,i);
+                        if(!sid().isEmpty() && sid().equals(i.meta.optString("session"))
+                              && count()<i.meta.getInt("seq")) {
+                            session.put("count",i.meta.getInt("seq"));
+                            write(state,session);
+                        }
+                    }
                     else if(i.draft.length()>0) broken.add(i.id);
                     else file.delete();
                 } catch(Exception e) { broken.add(n.substring(0,n.length()-5)); }

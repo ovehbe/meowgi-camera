@@ -25,7 +25,7 @@ final class Camera {
     private MediaRecorder recorder;
     private Live live;
     private Spool.Item still, movie;
-    private boolean recording, changing, opening, front, saving;
+    private boolean recording, changing, opening, front;
     private int epoch, configId, index, orientation, ev;
     private long started;
     private String[] ids;
@@ -47,7 +47,7 @@ final class Camera {
     int rotation() {
         return (info.get(CameraCharacteristics.SENSOR_ORIENTATION)+(front?-orientation:orientation)+360)%360;
     }
-    boolean busy() { return still!=null || saving || changing; }
+    boolean busy() { return still!=null || link.finalizing || changing; }
     boolean video() { return recorder!=null; }
     boolean streaming() { return live!=null; }
     String mode() {
@@ -363,13 +363,13 @@ final class Camera {
         } catch(Exception e) { if(still!=null) fail(still); }
     }
     private void finish(Spool.Item item,byte[] bytes) {
-        saving=true;
+        link.finalizing=true;
         link.disk.execute(()->{
             try {
                 if(bytes!=null) try(FileOutputStream f=new FileOutputStream(item.draft)) { f.write(bytes); }
                 link.done(item);
             } catch(Exception e) { link.abort(item);link.message("Save error · check queue"); }
-            finally { main.post(()->saving=false); }
+            finally { link.finalizing=false; }
         });
     }
 }

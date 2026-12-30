@@ -27,7 +27,7 @@ CSS = b"""
 .sub {font-size:10pt;}
 #code {font-size:27pt; font-weight:700; letter-spacing:4px;}
 #stage {border-radius:12px;}
-iconview {padding:9px; border-radius:9px;}
+iconview {padding:3px; border-radius:9px;}
 iconview:selected {border-radius:8px;}
 """
 
@@ -84,6 +84,7 @@ class Window:
         status.set_name('status')
         info = box(True, 4)
         self.title = label('Waiting for your phone', 'head')
+        self.title.set_ellipsize(3)
         self.detail = label('Ready for a direct connection', 'sub')
         info.add(self.title)
         info.add(self.detail)
@@ -108,9 +109,9 @@ class Window:
         self.grid.set_text_column(1)
         self.grid.set_tooltip_column(3)
         self.grid.set_selection_mode(Gtk.SelectionMode.MULTIPLE)
-        self.grid.set_item_width(149)
-        self.grid.set_item_padding(9)
-        self.grid.set_row_spacing(8)
+        self.grid.set_item_width(150)
+        self.grid.set_item_padding(6)
+        self.grid.set_row_spacing(3)
         self.grid.set_column_spacing(6)
         self.grid.connect('item-activated', lambda g, p: self.open(Path(self.model[p][2])))
         self.grid.enable_model_drag_source(Gdk.ModifierType.BUTTON1_MASK,
@@ -171,6 +172,8 @@ class Window:
             self.tray_status = None
 
     def hide(self, *_):
+        self.serial += 1
+        self.last_change = -1
         self.win.hide()
         return True
 
@@ -222,7 +225,7 @@ class Window:
         self.stack.set_visible_child_name('gallery' if rows else 'empty')
         def load():
             for row in rows:
-                if generation != self.serial or not self.win.get_visible():
+                if generation != self.serial:
                     return
                 path = Path(row['path'])
                 pix = None

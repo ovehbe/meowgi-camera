@@ -123,6 +123,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         bottom.setPadding(0,dp(7),0,0);
         record=key("Video","Record",13,false);
         shutter=key("Paste","CapturePaste",16,true);
+        shutter.setOnClickListener(v->action(camera.streaming()?"Webcam":camera.video()?"Record":"CapturePaste"));
         shutter.setOnLongClickListener(v->{ action("CaptureSave");return true; });
         add(bottom,record,1,48);add(bottom,shutter,1.55f,57);add(bottom,key("Copy","CaptureCopy",13,false),1,48);
         root.addView(bottom);
@@ -142,7 +143,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         record.setText(camera.video()?"Stop":"Video");
         record.setTextColor(camera.video()?RED:Color.WHITE);
         String info=link.videoProgress;
-        if(info.isEmpty()) info=q.active()?"Session  ·  "+q.count()+" saved  ·  hold to save only":
+        if(info.isEmpty()) info=q.active()?"Session  ·  "+q.count()+" saved  ·  originals only":
              link.peer==null?"Tap Pair Linux  ·  capture offline anytime":
              link.error.isEmpty()?(link.connected?"Tap to focus  ·  hold shutter to save":"Waiting for Linux  ·  saving locally"):link.error;
         note.setText(SystemClock.elapsedRealtime()<link.noticeUntil?link.notice:info);

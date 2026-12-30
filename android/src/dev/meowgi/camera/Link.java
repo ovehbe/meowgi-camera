@@ -15,7 +15,7 @@ public final class Link extends Application {
     SharedPreferences prefs;
     Spool queue;
     volatile Wire.Peer peer;
-    volatile boolean foreground, connected;
+    volatile boolean foreground, connected, finalizing;
     volatile long jobUntil;
     volatile String notice="", videoProgress="", error="";
     volatile long noticeUntil;
@@ -123,7 +123,7 @@ public final class Link extends Application {
     }
     private void control() {
         while(true) {
-            if(!working()) { pause(1000); continue; }
+            if(!working()) { pause(10000); continue; }
             int rev=revision;
             Wire wire=null;
             try {
@@ -182,7 +182,8 @@ public final class Link extends Application {
     private void transfer(String ext) {
         boolean video=ext.equals("mp4");
         while(true) {
-            if(!working() || !connected || (video && next(ext)==null)) { pause(800); continue; }
+            if(!working() || !connected) { pause(10000); continue; }
+            if(video && next(ext)==null) { pause(900); continue; }
             final int rev=revision;
             Wire wire=null;
             Spool.Item item=null;
