@@ -30,7 +30,7 @@ jobs:
       - name: Install Linux package and test tools
         run: |
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update -qq
-          sudo apt-get install -y ./dist/meowgi-camera_*_all.deb xvfb python3-pil sway valac libgtk-3-dev libgee-0.8-dev desktop-file-utils
+          sudo apt-get install -y ./dist/meowgi-camera_*_all.deb xvfb python3-pil sway valac libgtk-3-dev libgee-0.8-dev librsvg2-common desktop-file-utils
           command -v meowgictl
           meowgictl --help
           desktop-file-validate linux/packaging/*.desktop
@@ -44,8 +44,8 @@ jobs:
           PYTHONPATH=/usr/lib/meowgi-camera timeout 60 dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/desktop.py
       - name: Run transport, clipboard and storage tests
         run: |
-          xvfb-run -a tests/installed.sh
-          xvfb-run -a tests/run.sh
+          dbus-run-session -- xvfb-run -a tests/installed.sh
+          dbus-run-session -- xvfb-run -a tests/run.sh
       - name: Check Wayland clipboard under headless Sway
         run: dbus-run-session -- tests/wayland.sh
       - name: Try a V4L2 loopback on this hosted runner

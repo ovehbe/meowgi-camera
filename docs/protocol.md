@@ -29,6 +29,12 @@ with socket.socket(socket.AF_UNIX) as conn:
 
 Use the `phones` map in `meowgictl status` for paired phone IDs and names. The `connected` map contains live phone IDs and pending counts. Filter recent captures with `meowgictl recent --device DEVICE` or an optional `"device"` field on the JSON recent command.
 
+## Local panel integration
+
+Version 0.3 exports the receiver's tray actions on the signed-in user's session bus at `dev.meowgi.Camera.Receiver`, path `/dev/meowgi/Camera/Receiver`. The GAction group exposes `open`, `copy`, `folder`, `preferences` and `quit`, plus a disabled string-valued `status` action for the connection label. No image bytes, file lists, pairing codes or authentication tokens cross this interface. Any client with permission to use this session bus name can request those desktop actions. Keep unrelated untrusted clients off your desktop session.
+
+The optional Wingpanel module watches for the receiver in a desktop session. It claims `dev.meowgi.Camera.Wingpanel` only after its menu is ready. The receiver then silences the generic AppIndicator. If the panel disappears, AppIndicator becomes active again. The login greeter never receives a camera indicator.
+
 ## Phone to computer, version 1
 
 The desktop advertises `_meowgi._tcp` using Avahi and listens on TCP 47437, IPv4. The phone discovers services via NSD or uses a manually entered address. Discovery conveys no trust. Every connection uses TLS 1.2 or newer. This is a local desktop endpoint with an application-specific pinned certificate. Do not publish it to the Internet.

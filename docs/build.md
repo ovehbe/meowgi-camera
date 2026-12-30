@@ -1,6 +1,6 @@
 # Building Meowgi Camera
 
-The Android app uses Java, platform Camera2, MediaRecorder, MediaCodec, Android network service discovery and JobScheduler. It has no third-party runtime libraries. The Linux package contains Python sources and depends on distribution libraries. H.264 encoding and decoding use the operating systems' installed components. Source is MIT licensed. The Android SDK, Python, GTK, FFmpeg and other system packages retain their respective licenses.
+The Android app uses Java, platform Camera2, MediaRecorder, MediaCodec, Android network service discovery and JobScheduler. It has no third-party runtime libraries. The Linux package contains Python sources and depends on distribution libraries. H.264 encoding and decoding use the operating systems' installed components. The apps are MIT licensed. The optional Wingpanel module is GPL-3.0-or-later. The Android SDK, Python, GTK, FFmpeg and other system packages retain their respective licenses.
 
 ## Rebuild
 
@@ -16,6 +16,22 @@ linux/build.sh
 
 The build scripts take optional `BT` and `ANDROID_JAR` overrides. Ubuntu needs `dpkg-dev`, `xz-utils` and a JDK for these commands. `android/generate.py` produces the manifest, action arrays and suggested mapping in `build/android`. Fixed ZIP timestamps and sorted classes stabilize Android inputs. The Debian build uses a fixed timestamp and root ownership metadata, with no superuser privileges needed to build. Exact package bytes depend on tool versions and the signing key.
 
+## Native panel module for elementary OS 8
+
+Build on amd64 with the GTK 3 Wingpanel 8 SDK. On elementary OS 8 install `libwingpanel-dev`, `libgee-0.8-dev`, `libgtk-3-dev`, `valac`, `build-essential` and `pkg-config`, then run `linux/wingpanel/build.sh`. This produces the optional companion package and a small loader for testing it. The generic receiver ships separately so other desktops have no Wingpanel dependency.
+
+On Ubuntu 24.04 install the same build dependencies except `libwingpanel-dev`. The following commands reproduce the CI setup using the two pinned elementary OS 8.0.4 development and library packages. The helper verifies their SHA-256 hashes before unpacking them under `build`. It leaves your system package sources unchanged. Run from a clean checkout after building the receiver.
+
+```sh
+tests/panel-sdk.sh
+export WINGPANEL_ROOT="$PWD/build/panel-sdk"
+export LD_LIBRARY_PATH="$WINGPANEL_ROOT/usr/lib/x86_64-linux-gnu"
+linux/wingpanel/build.sh
+export XDG_DATA_DIRS="$PWD/build/wingpanel/deb/usr/share:$PWD/build/deb/usr/share:/usr/local/share:/usr/share"
+PYTHONPATH=linux dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/desktop.py
+(cd dist && sha256sum meowgi-camera-0.3.0.apk meowgi-camera_0.3.0-1_all.deb meowgi-camera-wingpanel_0.3.0-1_amd64.deb > SHA256SUMS)
+```
+
 ## Android upgrades
 
 The published private test APK uses a dedicated RSA key. Its certificate SHA-256 is
@@ -24,7 +40,7 @@ The published private test APK uses a dedicated RSA key. Its certificate SHA-256
 1bf5aa5ba85e0876589e94938297a904aa2bb216a1b99bbef0a83c15c70ea5c6
 ```
 
-Keep the private signing kit offline, outside the checkout. Neither the kit nor its password is in Git or the release. Preserve the package ID and certificate and increase `android:versionCode` for each upgrade. Also update the version names in both build scripts, manifest and Linux control file. The custom keystore must have alias `meowgi` and use the same password for the store and key.
+Keep the private signing kit offline, outside the checkout. Neither the kit nor its password is in Git or the release. Preserve the package ID and certificate and increase `android:versionCode` for each upgrade. Update all three build scripts, the manifest, both Debian control files, the Python version and the emulator test. The custom keystore must have alias `meowgi` and use the same password for the store and key.
 
 ```sh
 export MEOWGI_KEYSTORE="$HOME/.local/private/meowgi/meowgi.p12"
@@ -42,8 +58,8 @@ Use a clean machine or disposable VM for installation tests. Do not run the AVD 
 
 ```sh
 sudo apt install ./dist/meowgi-camera_0.3.0-1_all.deb xvfb python3-pil curl
-xvfb-run -a tests/installed.sh
-xvfb-run -a tests/run.sh
+dbus-run-session -- xvfb-run -a tests/installed.sh
+dbus-run-session -- xvfb-run -a tests/run.sh
 ```
 
 The second suite downloads one SHA-256-pinned JSON library for JVM tests. Android supplies its own JSON implementation at runtime. The GitHub Actions workflow also creates a disposable Android 12 x86_64 emulator with camera emulation. When DKMS is available it creates a temporary loopback camera on the hosted runner and tests reading a frame. Published packages contain no camera captures or test state.
@@ -52,6 +68,7 @@ For the upgrade test CI also builds the Android source at the 0.2.0 release with
 
 ## API references
 
+- [XDG Autostart overrides](https://specifications.freedesktop.org/autostart/latest/index.html), [Ubuntu's Ayatana bindings](https://packages.ubuntu.com/noble/gir1.2-ayatanaappindicator3-0.1) and the [Wingpanel 8 module loader](https://github.com/elementary/wingpanel/blob/8.0.4/lib/IndicatorManager.vala)
 - [Android shared media storage](https://developer.android.com/training/data-storage/shared/media) and [camera preview framing](https://developer.android.com/media/camera/camera2/camera-preview)
 - [Android Camera2 supported stream combinations](https://developer.android.com/reference/android/hardware/camera2/CameraDevice) and [JPEG orientation](https://developer.android.com/reference/android/hardware/camera2/CaptureResult#JPEG_ORIENTATION)
 - [Android media format settings](https://developer.android.com/reference/android/media/MediaFormat), [persisted jobs](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPersisted(boolean)) and [network discovery](https://developer.android.com/reference/android/net/nsd/NsdManager)

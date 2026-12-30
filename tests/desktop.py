@@ -51,6 +51,10 @@ with tempfile.TemporaryDirectory() as home:
     receiver = Receiver(Path(home) / "state", Clipboard(), Path(home) / "gallery")
     window = Window(receiver)
     tray = window.tray
+    theme = Gtk.IconTheme.get_default()
+    for icon in ("dev.meowgi.Camera", "dev.meowgi.Camera-symbolic"):
+        info = theme.lookup_icon(icon, 16, Gtk.IconLookupFlags.FORCE_SIZE)
+        assert info and info.load_icon().get_width() == 16, icon
     window.show()
     wait(lambda: seen and tray.available())
     assert tray.indicator.get_icon() == "dev.meowgi.Camera"
@@ -61,7 +65,7 @@ with tempfile.TemporaryDirectory() as home:
     items["Open Meowgi Camera"].activate()
     wait(window.win.get_visible)
 
-    def login_toggle(response, expected):
+    def login_toggle(response, expected, keep=True):
         checked = []
         def toggle():
             dialog = next(w for w in Gtk.Window.list_toplevels()
@@ -71,6 +75,9 @@ with tempfile.TemporaryDirectory() as home:
                              and w.get_label().startswith("Start Meowgi"))
                 checked.append(login.get_active())
                 login.set_active(not login.get_active())
+                close = next(w for w in children(dialog) if isinstance(w, Gtk.CheckButton)
+                             and w.get_label().startswith("Keep receiving"))
+                close.set_active(keep)
             finally:
                 dialog.response(response)
             return False
@@ -80,7 +87,8 @@ with tempfile.TemporaryDirectory() as home:
         assert checked == [expected]
         assert startup.enabled() == (not expected if response == 1 else expected)
 
-    login_toggle(0, True)
+    login_toggle(0, True, keep=False)
+    assert receiver.cfg.get("keep_running", True)
     login_toggle(1, True)
     login_toggle(1, False)
     assert receiver.cfg["keep_running"]
@@ -103,9 +111,15 @@ with tempfile.TemporaryDirectory() as home:
     print("PASS: native Wingpanel session icon, restore, receiver exit and generic tray fallback")
     Gio.bus_unown_name(watcher)
     wait(lambda: not tray.available())
-    window.win.close()
     # No window manager runs in bare Xvfb. Check the request to the dock.
     from unittest.mock import patch
     with patch.object(window.win, "iconify") as minimize:
+        window.win.close()
         wait(lambda: minimize.called)
+    login_toggle(1, True, keep=False)
+    assert not Receiver(Path(home) / "state", receiver.desktop).cfg["keep_running"]
+    with patch.object(Gtk, "main_quit") as quit_receiver:
+        window.win.close()
+        wait(lambda: quit_receiver.called)
+    print("PASS: both icons resolve, dock fallback and optional quit on close")
     window.win.destroy()

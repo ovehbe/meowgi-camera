@@ -6,25 +6,33 @@ Use an Android phone as a pocket camera for a Linux desktop. Press a mapped key 
 
 Android 8 or later, with full-screen previews for portrait phones like the Qin F22 Pro and square screens like the Zinwa Q25. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
 
-## Updating from 0.1.0
+## Updating from 0.1 or 0.2
 
 Install the new APK over the existing one and open it. **Keep app data and leave the old app installed until Android updates it.** The package ID and signing certificate are unchanged. Existing pairing, active session and pending items migrate in place. The phone also publishes any pending originals to the gallery. Originals already delivered and removed by 0.1.0 remain on their original PC.
 
-If you previously installed the Linux receiver, quit the running app from Preferences or the tray. Install the new package with the command below, then reopen it. Its device trust list, index and files carry over. Both versions speak the same LAN protocol.
+If you previously installed the Linux receiver, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. The LAN protocol and all 21 Key Mapper components are unchanged.
 
 ## First five minutes
 
-1. Sign into the GitHub account with access to this repository. Download the APK, Debian package and `SHA256SUMS` from the release. In the folder with all three, run the commands below. The package uses Ubuntu repositories to install dependencies.
+1. Sign into the GitHub account with access to this repository. Download the APK and the receiver package. For the native top panel icon on elementary OS 8 (amd64), download the Wingpanel package too. Use the command for your desktop in the download folder.
 2. Launch **Meowgi Camera** from Applications. Select **Pair phone**. Keep the ID and eight-digit code visible.
 3. On Android, allow the downloaded APK to install from your chosen file manager or browser. Open it and allow Camera. On Android 8 or 9 also grant storage access for gallery copies. **Pair Linux** searches Wi-Fi. If necessary, type the computer's IPv4 address. Choose **Check ID**.
 4. Compare **all five groups** of the computer ID on both screens. Only enter the one-use code if the IDs match. The code lasts two minutes, with five attempts. The phone remembers the address and certificate. A green **Online** badge means the control link is ready.
 5. Put the cursor in an image-capable editor on the PC. Tap **Copy** on the phone, then paste manually as a first test. Try **Paste** on X11. You can keep the Linux window closed.
 
+**elementary OS 8** on Intel or AMD PCs
+
 ```sh
-sha256sum -c SHA256SUMS
-sudo apt install ./meowgi-camera_0.3.0-1_all.deb
-meowgi-camera
+sudo apt install ./meowgi-camera_0.3.0-1_all.deb ./meowgi-camera-wingpanel_0.3.0-1_amd64.deb
 ```
+
+**Ubuntu 24.04** and other desktops with an AppIndicator host
+
+```sh
+sudo apt install ./meowgi-camera_0.3.0-1_all.deb
+```
+
+The release includes `SHA256SUMS`. To verify the files you downloaded, run `sha256sum --check --ignore-missing SHA256SUMS` in their folder. Check that all your downloads report OK.
 
 Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the capture root, paste permission, paste chord and virtual camera device. New sessions use the new root. Existing sessions keep their original directory.
 
@@ -32,6 +40,8 @@ Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the captur
 
 - Every completed photo and recorded MP4 goes into **DCIM/Meowgi Camera**. Your usual Gallery can see it, even without a PC. Save, copy, paste and session shots all keep an original. Live webcam frames are never recorded. Gallery apps with backup enabled may include this folder according to your phone settings.
 - The default **Fill screen** preview uses the whole display behind the controls. Only the viewfinder is center-cropped. Tap the zoom and EV badge or choose **••• → Show full frame** to see every edge before photographing a document. Tap again to fill the screen. Your choice is remembered. **Long-press the picture** to hide the controls or bring them back. The mode badge stays available while recording or streaming.
+- In **••• → Viewfinder settings**, switch off **Show controls on launch**, **Show zoom and EV** and **Show focus hint** for a clear picture when you open the camera. Each switch works independently. **Save** applies your changes now and on future launches. **Cancel** leaves your settings untouched.
+- Hold the preview to bring the controls back temporarily. This works even with all three switches off. You can still change framing through **•••**. Tap to focus and the Key Mapper shortcuts always work. Short capture feedback, camera faults, the countdown and active REC or LIVE indicators can still appear.
 - **Outbox** shows gallery work and delivery counts for each computer. Wait for gallery work to finish before clearing app data. Pending uploads use a private copy until every destination has confirmed storage, so an offline computer can temporarily double the space used. Editing or removing a gallery copy does not cancel its queued transfer. If saving fails, free some space or grant legacy storage permission, then tap **Retry**.
 
 ## Multiple computers and phones
@@ -106,7 +116,12 @@ The phone retains a private outbox copy until the gallery has published the file
 
 ## On Linux
 
-The receiver starts at graphical login using XDG Autostart and runs under your own account. Closing the window leaves it active. The indicator offers open, copy latest, folder and quit when your panel supports Ayatana AppIndicator. On elementary desktops without an indicator host, relaunch from Applications or use `meowgictl show`. Use the gear menu to quit fully.
+**Preferences → Desktop** has two independent switches. Both default to on.
+
+- **Start Meowgi Camera at login** launches the receiver quietly when you sign in. Changing this affects your own next login. It leaves the current process running and preserves other accounts’ choices.
+- **Keep receiving when I close the window** sends Meowgi to the tray when you press **×**. The menu shows connection status and offers **Open Meowgi Camera**, **Copy latest**, **Capture folder**, **Preferences** and **Quit receiver**. Switch it off if you want **×** to quit.
+
+On elementary OS 8 the optional native Wingpanel package adds a camera icon while the receiver is running. It suppresses the generic indicator to avoid duplicates. Log out and back in once if the icon is missing after installation. When there is no panel host, **×** requests minimization to the dock. Opening Meowgi from Applications or running `meowgictl show` brings back the same receiver. **Quit receiver** always stops transfers until the next launch.
 
 - **Recent captures** lists the newest 120 items. Choose any session for the whole group in order. **Preview** shows a larger selected photo, or the first item when none is selected. Double-click to open in your usual viewer. Use **Folder** to browse the originals.
 - **Copy** puts one JPEG on the image clipboard. **Copy files** and multi-select use `text/uri-list`. For chat tools that ignore file lists, drag the selection into the composer or use **Share → Create ZIP**. **Draft email** opens the system mail composer. Nothing is automatically emailed.
@@ -144,6 +159,6 @@ Press **6** after pairing. Wait for **On air** before opening the browser, OBS o
 
 ## Development and removal
 
-See [build and signing](docs/build.md), [transport, local API and CLI](docs/protocol.md), [verification](docs/testing.md) and [MIT license](LICENSE).
+See [build and signing](docs/build.md), [transport, local API and CLI](docs/protocol.md), [verification](docs/testing.md) and [MIT license](LICENSE). The separate [Wingpanel module](linux/wingpanel/copyright) is GPL-3.0-or-later.
 
-To remove Linux, quit the receiver, then run `sudo apt purge meowgi-camera`. This removes the package and autostart entry. Your photos, desktop index, private identity and trust settings under `${XDG_STATE_HOME:-~/.local/state}/meowgi-camera` remain yours. Remove any optional module configuration you added only if it is no longer needed. To revoke a phone, open Preferences, select its Forget checkbox, then Save.
+To uninstall, choose **Quit receiver**. If installed, remove the panel add-on with `sudo apt purge meowgi-camera-wingpanel`. Then run `sudo apt purge meowgi-camera`. This removes the receiver and its system login entry. A per-user startup override in `~/.config/autostart/dev.meowgi.Camera.desktop` can remain if you disabled startup. Your photos, desktop index, private identity and trust settings under `${XDG_STATE_HOME:-~/.local/state}/meowgi-camera` remain yours. Remove any optional module configuration you added only if it is no longer needed. To revoke a phone, open Preferences, select its Forget checkbox, then Save.

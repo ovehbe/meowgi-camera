@@ -8,9 +8,12 @@ from pathlib import Path
 import subprocess
 from PIL import Image
 from meowgi.app import Window, Gtk, Gdk, GLib
-from meowgi.desktop import Clipboard, xdo
+from meowgi.desktop import Clipboard, gi, xdo
 from meowgi.server import Receiver
 from meowgi.api import API
+
+gi.require_version("GdkX11", "3.0")
+from gi.repository import GdkX11
 
 
 def main():
@@ -54,11 +57,16 @@ def main():
         target.connect("key-press-event", key)
         target.move(920, 50)
         target.show_all()
+        # The AppIndicator can also own an invisible X window called Meowgi Camera.
+        # Use the two exact GTK window IDs, obtained on the main thread.
+        input_xid = str(GdkX11.X11Window.get_xid(target.get_window()))
+        gallery_xid = str(GdkX11.X11Window.get_xid(window.win.get_window()))
+        Gdk.Display.get_default().sync()
         errors = []
 
         def exercise():
             try:
-                xdo("windowfocus", "--sync", xdo("search", "--name", "^Attach a picture$"))
+                xdo("windowfocus", "--sync", input_xid)
                 assert receiver.desktop.focus()
                 p = subprocess.Popen(
                     ["java", "-cp", os.environ["CP"], "dev.meowgi.camera.SimPhone", d, receiver.pin],
@@ -98,7 +106,10 @@ def main():
                     api.client(a)
                     assert len(json.loads(b.recv(8192))["data"]) == 2
                 previous = receiver.desktop.focus()
-                xdo("windowfocus", "--sync", xdo("search", "--name", "^Meowgi Camera$").splitlines()[-1])
+                assert previous is not None
+                xdo("windowfocus", "--sync", gallery_xid)
+                assert int(xdo("getwindowfocus", "-f")) == int(gallery_xid)
+                assert receiver.desktop.focus() is None
                 assert (
                     receiver.desktop.deliver([root / "sample.jpg"], previous, time.monotonic())
                     == "Image copied"
