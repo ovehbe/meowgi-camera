@@ -46,19 +46,29 @@ def screen(name):
         subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=f, check=True)
 
 
+def tap_center(node):
+    a, b, c, d = map(int, re.findall(r"\d+", node.get("bounds")))
+    adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
+    time.sleep(0.7)
+
+
 def nodes():
-    adb("shell", "rm", "-f", "/sdcard/screen.xml")
-    adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
-    return list(ET.fromstring(adb("shell", "cat", "/sdcard/screen.xml")).iter("node"))
+    # Android may display its first-run tip on relaunch after the upgrade.
+    for attempt in range(2):
+        adb("shell", "rm", "-f", "/sdcard/screen.xml")
+        adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
+        tree = list(ET.fromstring(adb("shell", "cat", "/sdcard/screen.xml")).iter("node"))
+        tip = next((n for n in tree if n.get("text", "").casefold() == "got it"), None)
+        if attempt or tip is None or not any(n.get("text") == "Viewing full screen" for n in tree):
+            return tree
+        tap_center(tip)
 
 
 def tap(value):
     for node in nodes():
         if (value.casefold() == node.get("text", "").casefold()
                 or node.get("content-desc") == value or node.get("class", "") == value):
-            a, b, c, d = map(int, re.findall(r"\d+", node.get("bounds")))
-            adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
-            time.sleep(0.7)
+            tap_center(node)
             return
     raise RuntimeError("Could not find " + value)
 
@@ -116,8 +126,7 @@ def test(root):
     adb("shell", "wm", "density", "320")
     action("MainActivity")
     time.sleep(5)
-    if any(n.get("text", "").casefold() == "got it" for n in nodes()):
-        tap("GOT IT")
+    nodes()  # dismiss the Android full-screen tip if it has already appeared
     screen("preview")
     action("Session")
     action("CaptureSave")
@@ -316,12 +325,13 @@ def test(root):
         # until deliberately enabled. Exercise the setting on a square display.
         tap("Camera menu")
         tap("Webcam settings")
-        scroll = next(n for n in nodes() if n.get("class") == "android.widget.ScrollView"
-                      and n.get("scrollable") == "true")
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", scroll.get("bounds")))
-        x = str((x1+x2)//2)
-        adb("shell", "input", "swipe", x, str(y2-12), x, str(y1+12), "450")
-        time.sleep(.7)
+        scroll = next((n for n in nodes() if n.get("class") == "android.widget.ScrollView"
+                       and n.get("scrollable") == "true"), None)
+        if scroll is not None:
+            x1, y1, x2, y2 = map(int, re.findall(r"\d+", scroll.get("bounds")))
+            x = str((x1+x2)//2)
+            adb("shell", "input", "swipe", x, str(y2-12), x, str(y1+12), "450")
+            time.sleep(.7)
         screen("restart-option")
         option = "Restart webcam on flip"
         assert next(n for n in nodes() if n.get("text") == option).get("checked") == "false"
