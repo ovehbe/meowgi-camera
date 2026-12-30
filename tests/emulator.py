@@ -71,6 +71,8 @@ def test(root):
     adb("shell", "wm", "density", "320")
     action("MainActivity")
     time.sleep(5)
+    if any(n.get("text", "").casefold() == "got it" for n in nodes()):
+        tap("GOT IT")
     screen("preview")
     action("Session")
     action("CaptureSave")
@@ -88,6 +90,7 @@ def test(root):
     adb("shell", "input", "text", "10.0.2.2")
     if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
         adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    screen("address")
     tap("Check ID")
     time.sleep(2)
     # The test must verify the ID shown to a real user before sending the PIN.
