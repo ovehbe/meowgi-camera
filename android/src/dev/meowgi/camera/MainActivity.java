@@ -169,25 +169,36 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     setContentView(root);
   }
 
+  // Avoid emitting a stream of redundant accessibility events on an idle viewfinder.
+  private static void display(TextView view, String value) {
+    if (!value.contentEquals(view.getText())) view.setText(value);
+  }
+
+  private static void color(TextView view, int value) {
+    if (view.getCurrentTextColor() != value) view.setTextColor(value);
+  }
+
   void render() {
     Spool q = link.queue;
-    status.setText(link.peer == null ? "Pair Linux" : link.connected ? "●  Online" : "○  Offline");
-    status.setTextColor(link.connected ? MINT : SUB);
-    queue.setText(
+    display(status, link.peer == null ? "Pair Linux" : link.connected ? "●  Online" : "○  Offline");
+    color(status, link.connected ? MINT : SUB);
+    display(
+        queue,
         q.interrupted() > 0
             ? "!  Review"
             : q.size() == 0 ? "Outbox" : "↑  " + q.size() + " queued");
-    session.setText(q.active() ? "End  ·  " + q.count() : "Session");
-    session.setTextColor(q.active() ? MINT : Color.WHITE);
-    light.setTextColor(camera.torch ? MINT : Color.WHITE);
-    mode.setText(countdown > 0 ? "Timer   " + countdown : camera.mode());
-    mode.setTextColor(camera.video() || camera.streaming() ? RED : Color.WHITE);
-    shutter.setText(
+    display(session, q.active() ? "End  ·  " + q.count() : "Session");
+    color(session, q.active() ? MINT : Color.WHITE);
+    color(light, camera.torch ? MINT : Color.WHITE);
+    display(mode, countdown > 0 ? "Timer   " + countdown : camera.mode());
+    color(mode, camera.video() || camera.streaming() ? RED : Color.WHITE);
+    display(
+        shutter,
         camera.streaming()
             ? "End live"
             : camera.video() ? "Stop" : q.active() ? "Capture" : link.connected ? "Paste" : "Save");
-    record.setText(camera.video() ? "Stop" : "Video");
-    record.setTextColor(camera.video() ? RED : Color.WHITE);
+    display(record, camera.video() ? "Stop" : "Video");
+    color(record, camera.video() ? RED : Color.WHITE);
     String info = link.videoProgress;
     if (info.isEmpty())
       info =
@@ -200,7 +211,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                           ? "Tap to focus  ·  hold shutter to save"
                           : "Waiting for Linux  ·  saving locally")
                       : link.error;
-    note.setText(SystemClock.elapsedRealtime() < link.noticeUntil ? link.notice : info);
+    display(note, SystemClock.elapsedRealtime() < link.noticeUntil ? link.notice : info);
   }
 
   @Override
@@ -221,6 +232,14 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
           }
         };
     layout();
+    if (getResources().getConfiguration().screenHeightDp < 520) {
+      getWindow()
+          .getDecorView()
+          .setSystemUiVisibility(
+              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                  | View.SYSTEM_UI_FLAG_FULLSCREEN
+                  | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+    }
     if (!allowed()) requestPermissions(new String[] {Manifest.permission.CAMERA}, 77);
     shortcuts();
   }

@@ -46,6 +46,7 @@ def screen(name):
 
 
 def nodes():
+    adb("shell", "rm", "-f", "/sdcard/screen.xml")
     adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
     return list(ET.fromstring(adb("shell", "cat", "/sdcard/screen.xml")).iter("node"))
 
@@ -148,14 +149,17 @@ if __name__ == "__main__":
             test(Path(d))
         except Exception:
             screen("failure")
-            print(
-                "Screen labels:",
-                [
-                    n.get("text")
-                    for n in nodes()
-                    if n.get("class") != "android.widget.EditText" and n.get("text")
-                ],
-            )
+            try:
+                print(
+                    "Screen labels:",
+                    [
+                        n.get("text")
+                        for n in nodes()
+                        if n.get("class") != "android.widget.EditText" and n.get("text")
+                    ],
+                )
+            except Exception:
+                pass
             print("Stored count:", len(receiver.store.items()), "Connected:", bool(receiver.online))
             print(
                 adb(
