@@ -2,11 +2,22 @@
 
 ## Automated checks
 
-- All three 0.3.0 release packages were built twice locally with the same tools. Each pair matched byte for byte. The private preview APK uses the same certificate as 0.2.0. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 21 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
+- The APK, Linux receiver, webcam add-on and unchanged Wingpanel package were built twice locally with the same tools. Each pair matched byte for byte. The private preview APK uses the same certificate as 0.3.0. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 21 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
 - The Ubuntu 24.04 job installed the .deb with apt, launched the installed per-user background process under Xvfb, checked the socket permissions and CLI queries, then opened the running window with a second invocation.
 - The receiver tests cover one-use pairing, failed credentials, device revocation, disconnect and resume, duplicate receipts, conflicting IDs, integrity failures, unsafe paths, stale clipboard requests, out-of-order session entries, index restart, video/photo concurrency, unavailable video nodes and encrypted H.264 decoding with rotation.
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
+
+### 0.4.0
+
+The [Ubuntu 24.04 and Android 12 run](https://github.com/ovehbe/meowgi-camera/actions/runs/52858770297) passed. The two new Debian packages match the CI copies byte for byte. The separate Wingpanel package is the same binary as 0.3.0.
+
+- **Installation.** Apt installed the receiver and optional webcam package. Its systemd service registered the Meowgi card at /dev/video42. A second setup call kept the same device. CI grants a device ACL to the headless runner because it has no signed-in desktop seat. The installer makes no ACL changes.
+- **Chrome.** A test page opened the actual V4L2 camera and PipeWire-Pulse microphone by their displayed names with getUserMedia. Chrome reported 1280 × 720 video and nonzero audio. The browser ran headless with automatic consent in a disposable profile. The simulated sender used a test pattern and 500 Hz tone over the same authenticated TLS connections as the phone. The idle frame matched the locally generated card before and after the call. Muting kept the input present and stopping video removed it.
+- **Android.** The emulator updated from 0.3.0 with a queued capture and switched themes. It opted into microphone permission, sent PCM to the primary while video was active and muted without ending video. The second receiver got no audio. This confirms the audio transport. The emulated microphone is not a physical sound source.
+- **Regression checks.** Sixteen Python tests include rejected mismatched microphone sessions, revoked credentials and device conflicts. GTK tests exercised dark/light settings, Cancel, login and both trays. Original file hashes, two simultaneous receivers, X11 paste, Wayland clipboard and live frame readback were also checked.
+
+The Q25 and F22 Pro, actual voice quality, echo, lip sync over Wi-Fi, the elementary OS Camera app, full Wingpanel login, Secure Boot enrollment and coexistence with a working DroidCam setup still need hands-on testing. The audio test used PipeWire's PulseAudio service. Standalone PulseAudio was not verified.
 
 ### 0.3.0
 
@@ -50,8 +61,9 @@ A local warm-connection run with a synthetic 5,338,156-byte JPEG measured **468,
 3. Focus a new draft with no recipient selected. Try Copy, Paste and Save. Switch windows during a shot. Verify that the old target gets no paste and the new target receives no synthetic keystroke. Check automatic paste in your installed chat application separately. Try manual Ctrl+V in your Wayland session.
 4. Shut the PC down. Capture a session containing two photos, a ten-second video and a last photo. Finish it, restart the phone, unlock and reopen. Start Linux. Expect one directory with files numbered 001 through 004 and an empty outbox. The old session should leave the clipboard alone.
 5. Disconnect Wi-Fi during a large MP4. Reconnect and take another single shot. Inspect the final video with `ffprobe`, confirm it plays, check that there is only one copy and verify the concurrent photo arrived promptly.
-6. Enable the virtual device and start live mode with the phone horizontal. Check the ordinary browser camera chooser and OBS, latency, rotation, reconnect and stop. Repeat in portrait. Confirm there is no microphone feed.
+6. Enable the virtual device and start live mode with the phone horizontal. Check the ordinary browser camera chooser and OBS, latency, rotation, reconnect and stop. Repeat in portrait. With microphone disabled, check there is no phone audio. Enable it in Webcam settings, select Meowgi Microphone in a test call and check speech and lip sync. Tap LIVE to mute, confirm silence and stop video. Check the standby picture and make sure your meeting app has not switched to another mic.
 7. Take ten warm Copy shots with the phone stationary. Record the displayed millisecond receipts, plus a few slow autofocus shots separately. The one-second goal should be evaluated on that hardware and LAN.
 8. On elementary OS 8 install the receiver and the Wingpanel package. Log out and back in. Confirm there is one icon. Press ×, send a picture, then reopen the window from the panel. Disable startup and sign in again to check that the receiver stays off. Re-enable it if desired. Check that Quit stops the receiver. Revoke trust and verify the phone cannot transfer again until re-paired.
 9. Pair both phones to the same desktop. Add a second PC on one phone, disconnect it and capture a photo and a video. Look for both originals in Gallery and on the first PC. Reconnect the second PC and check that each file arrives once and its clipboard stays untouched.
 10. On Android, switch off all three Viewfinder settings, save and reopen. Check that the picture is clear at idle. Hold to restore the buttons, then check focus, capture, REC and LIVE. Turn on each card separately.
+11. Switch between light and dark on each device. Check the result after a restart and verify the captured pixels and viewfinder exposure are unaffected.
