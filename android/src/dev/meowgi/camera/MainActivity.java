@@ -32,7 +32,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   FrameLayout stage;
   FrameLayout root;
   LinearLayout top, controls;
-  boolean clean;
+  boolean clean, showLens, showHint;
   TextView status, queue, mode, note, shutter, record, light, session;
   View blink;
   OrientationEventListener angles;
@@ -206,6 +206,12 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
 
   int insetTop;
 
+  void readViewfinderSettings() {
+    clean = !link.prefs.getBoolean("showControls", true);
+    showLens = link.prefs.getBoolean("showLens", true);
+    showHint = link.prefs.getBoolean("showHint", true);
+  }
+
   void safe(int l, int t, int r, int b) {
     insetTop = t;
     top.setPadding(l + dp(5), t + dp(6), r + dp(5), dp(7));
@@ -278,17 +284,23 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     display(session, q.active() ? "End  ·  " + q.count() : "Session");
     color(session, q.active() ? MINT : Color.WHITE);
     color(light, camera.torch ? MINT : Color.WHITE);
-    display(
-        mode,
-        countdown > 0
-            ? "Timer   " + countdown
-            : (clean
-                    && !camera.streaming()
-                    && !camera.video()
-                    && SystemClock.elapsedRealtime() < link.noticeUntil)
-                ? link.notice
-                : camera.mode() + (link.prefs.getBoolean("fit", false) ? "  ·  Fit" : ""));
-    color(mode, camera.video() || camera.streaming() ? RED : Color.WHITE);
+    // Only the idle cards are optional. Keep camera faults, REC and LIVE visible even
+    // with every control hidden. In that case the top badge also carries brief feedback.
+    boolean notice = SystemClock.elapsedRealtime() < link.noticeUntil;
+    boolean active = camera.video() || camera.streaming();
+    boolean feedback = clean && !active && notice;
+    boolean badge = showLens || !camera.lensReadout() || countdown > 0 || feedback;
+    mode.setVisibility(badge ? View.VISIBLE : View.GONE);
+    if (badge) {
+      display(
+          mode,
+          countdown > 0 && !active
+              ? "Timer   " + countdown
+              : feedback
+                  ? link.notice
+                  : camera.mode() + (link.prefs.getBoolean("fit", false) ? "  ·  Fit" : ""));
+      color(mode, active ? RED : Color.WHITE);
+    }
     display(
         shutter,
         camera.streaming()
@@ -307,7 +319,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                 : camera.video()
                     ? "Recording on phone"
                     : camera.streaming() ? "Live to primary PC" : link.detail();
-    display(note, SystemClock.elapsedRealtime() < link.noticeUntil ? link.notice : info);
+    boolean alert = !link.galleryError.isEmpty() || q.interrupted() > 0;
+    note.setVisibility(showHint || notice || alert || q.active() || active ? View.VISIBLE : View.GONE);
+    display(note, notice ? link.notice : info);
   }
 
   @Override
@@ -336,6 +350,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
               : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
       getWindow().setAttributes(params);
     }
+    readViewfinderSettings();
     layout();
     immersive();
     if (!allowed() || legacyStorageRequired()) permissions();
@@ -374,6 +389,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     if (camera == null) return;
     current = new WeakReference<>(this);
     visible = true;
+    // Long-press is temporary. Reopening the camera restores the chosen layout.
+    readViewfinderSettings();
+    chrome();
     link.setForeground(true);
     angles.enable();
     camera.open();
@@ -535,11 +553,54 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     return dialog;
   }
 
+  Switch option(LinearLayout list, String title, boolean value) {
+    Switch toggle = new Switch(this);
+    toggle.setText(title);
+    toggle.setTextColor(Color.WHITE);
+    toggle.setTextSize(15);
+    toggle.setSwitchPadding(dp(10));
+    toggle.setChecked(value);
+    toggle.setMinHeight(dp(48));
+    list.addView(toggle, new LinearLayout.LayoutParams(-1, -2));
+    return toggle;
+  }
+
+  void viewfinderSettings() {
+    ScrollView scroll = new ScrollView(this);
+    LinearLayout list = line(true);
+    list.setPadding(dp(20), dp(6), dp(20), dp(6));
+    scroll.addView(list);
+    Switch launch = option(list, "Show controls on launch", link.prefs.getBoolean("showControls", true));
+    Switch lens = option(list, "Show zoom and EV", showLens);
+    Switch hint = option(list, "Show focus hint", showHint);
+    TextView help = label("Hold the preview to show or hide controls.", 12, SUB);
+    help.setPadding(0, dp(5), 0, dp(4));
+    list.addView(help);
+    show(
+        new AlertDialog.Builder(this)
+            .setTitle("Viewfinder")
+            .setView(scroll)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton(
+                "Save",
+                (dialog, which) -> {
+                  link.prefs
+                      .edit()
+                      .putBoolean("showControls", launch.isChecked())
+                      .putBoolean("showLens", lens.isChecked())
+                      .putBoolean("showHint", hint.isChecked())
+                      .apply();
+                  readViewfinderSettings();
+                  chrome();
+                }));
+  }
+
   void menu(boolean pin) {
     List<String> names = new ArrayList<>(Arrays.asList(Actions.LABELS));
     if (!pin) {
       names.add(0, link.prefs.getBoolean("fit", false) ? "Fill screen" : "Show full frame");
       names.add(1, "Computers");
+      names.add(2, "Viewfinder settings");
       names.add("Pin an action to home screen");
       names.add(
           link.prefs.getBoolean("small", false)
@@ -561,7 +622,11 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                       connection();
                       return;
                     }
-                    n -= 2;
+                    if (n == 2) {
+                      viewfinderSettings();
+                      return;
+                    }
+                    n -= 3;
                   }
                   if (n == Actions.IDS.length) {
                     menu(true);

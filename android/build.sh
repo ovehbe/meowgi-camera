@@ -6,7 +6,7 @@ sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
 BT=${BT:-"$sdk/build-tools/35.0.0"}
 ANDROID_JAR=${ANDROID_JAR:-"$sdk/platforms/android-35/android.jar"}
 build="$PWD/build/android"
-out="$PWD/dist/meowgi-camera-0.2.0.apk"
+out="$PWD/dist/meowgi-camera-0.3.0.apk"
 rm -rf "$build"
 mkdir -p "$build"/{classes,dex} dist
 python3 android/generate.py

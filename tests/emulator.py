@@ -54,12 +54,29 @@ def nodes():
 
 def tap(value):
     for node in nodes():
-        if value.casefold() == node.get("text", "").casefold() or node.get("class", "") == value:
+        if (value.casefold() == node.get("text", "").casefold()
+                or node.get("content-desc") == value or node.get("class", "") == value):
             a, b, c, d = map(int, re.findall(r"\d+", node.get("bounds")))
             adb("shell", "input", "tap", str((a + c) // 2), str((b + d) // 2))
             time.sleep(0.7)
             return
     raise RuntimeError("Could not find " + value)
+
+
+def overlays(controls, lens, hint):
+    labels = [n.get("text", "") for n in nodes()]
+    assert ("Video" in labels) == controls, labels
+    assert any("EV " in s for s in labels) == lens, labels
+    assert any("Tap to focus" in s or "Primary  ·" in s for s in labels) == hint, labels
+
+
+def settings(*options, save=True):
+    tap("Camera menu")
+    tap("Viewfinder settings")
+    screen("viewfinder-settings")
+    for option in options:
+        tap(option)
+    tap("Save" if save else "Cancel")
 
 
 def dcim():
@@ -89,8 +106,8 @@ def test(root):
     global receiver
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
-    latest = "dist/meowgi-camera-0.2.0.apk"
-    legacy = Path("build/legacy/dist/meowgi-camera-0.1.0.apk")
+    latest = "dist/meowgi-camera-0.3.0.apk"
+    legacy = Path("build/legacy/dist/meowgi-camera-0.2.0.apk")
     adb("install", "-g", str(legacy) if legacy.exists() else latest)
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
     adb("shell", "wm", "size", "640x960")
@@ -106,7 +123,7 @@ def test(root):
     adb("shell", "am", "force-stop", PACKAGE)
     if legacy.exists():
         assert "Success" in adb("install", "-r", latest)
-        print("Updated 0.1.0 with offline session item in place", flush=True)
+        print("Updated 0.2.0 with offline session item in place", flush=True)
     action("MainActivity")
     time.sleep(4)
     screen("portrait")
@@ -121,6 +138,14 @@ def test(root):
     group = receiver.store.groups()[0]
     assert group["n"] == 2
     assert sorted(p.name for p in Path(group["folder"]).glob("*.jpg")) == ["001.jpg", "002.jpg"]
+    time.sleep(3)
+    overlays(True, True, True)
+    settings("Show focus hint")
+    overlays(True, True, False)
+    settings("Show zoom and EV", save=False)
+    overlays(True, True, False)
+    settings("Show zoom and EV")
+    overlays(True, False, False)
     # A separate Linux identity via the emulator loopback, no app test hooks.
     mirror = Receiver(root / "mirror", FakeDesktop(), root / "copies")
     mport = mirror.start("127.0.0.1", 0)
@@ -138,6 +163,7 @@ def test(root):
     action("Record")
     time.sleep(5)
     screen("recording")
+    assert any("REC " in n.get("text", "") for n in nodes())
     action("Record")
     wait(lambda: len(receiver.store.items()) == 4, 35)
     video = next((root / "media").glob("*.mp4"))
@@ -153,6 +179,7 @@ def test(root):
     wait(lambda: bool(mirror.online) and bool(receiver.online))
     time.sleep(4)
     screen("square")
+    overlays(True, False, False)
     assert len(dcim()) == 4
     local = Counter(adb("shell", "sha256sum '/sdcard/DCIM/Meowgi Camera/"+f+"'").split()[0] for f in dcim())
     assert local == Counter(r["sha"] for r in receiver.store.items())
@@ -162,15 +189,25 @@ def test(root):
         relevant = [f for f in dcim() if f.endswith(".jpg" if kind=="images" else ".mp4")]
         assert all(any(f in line and "is_pending=0" in line for line in found.splitlines()) for f in relevant)
     print("PASS: MediaStore JPEG + MP4 originals match Linux after restart, two simultaneous receivers",flush=True)
-    adb("shell","input","swipe","360","335","360","335","950")
-    time.sleep(.5)
+    settings("Show controls on launch")
+    overlays(False, False, False)
+    adb("shell", "am", "force-stop", PACKAGE)
+    action("MainActivity")
+    wait(lambda: bool(mirror.online) and bool(receiver.online))
+    time.sleep(3)
+    overlays(False, False, False)
     screen("square-clean")
     adb("shell","input","swipe","360","335","360","335","950")
+    overlays(True, False, False)
+    adb("shell","input","swipe","360","335","360","335","950")
+    overlays(False, False, False)
+    print("PASS: separate cards, cancel, clean startup, long press and recording badge", flush=True)
     if os.getenv("MEOWGI_TEST_CAMERA"):
         action("Webcam")
         wait(lambda: bool(receiver.live))
         time.sleep(3)
         screen("stream")
+        assert any("LIVE " in n.get("text", "") for n in nodes())
         subprocess.run(
             [
                 "ffmpeg",

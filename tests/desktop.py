@@ -1,0 +1,111 @@
+"""Run on a private session bus and Xvfb. No camera or user settings needed."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+
+with tempfile.TemporaryDirectory() as home:
+    config = Path(home) / "shared"
+    os.environ.update(XDG_CONFIG_HOME=home + "/.config", XDG_CONFIG_DIRS=str(config),
+                      GSETTINGS_BACKEND="memory", NO_AT_BRIDGE="1")
+    from meowgi.app import Receiver, Clipboard, Gtk, GLib, Window
+    from meowgi import startup
+    from gi.repository import Gio
+
+    system = config / startup.FILE
+    system.parent.mkdir(parents=True)
+    system.write_bytes(Path("linux/packaging/autostart.desktop").read_bytes())
+    context = GLib.MainContext.default()
+
+    def wait(condition, limit=8):
+        end = time.monotonic() + limit
+        while not condition():
+            if time.monotonic() > end:
+                raise TimeoutError("Desktop event timed out")
+            context.iteration(False)
+            time.sleep(.005)
+
+    def children(widget):
+        yield widget
+        if isinstance(widget, Gtk.Container):
+            for child in widget.get_children():
+                yield from children(child)
+
+    # A real D-Bus registration against a disposable StatusNotifierWatcher.
+    bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+    seen = []
+    interface = Gio.DBusNodeInfo.new_for_xml("""
+        <node><interface name="org.kde.StatusNotifierWatcher">
+          <method name="RegisterStatusNotifierItem"><arg type="s" direction="in"/></method>
+        </interface></node>""").interfaces[0]
+
+    def register(bus, sender, path, iface, method, params, invocation):
+        seen.append(params.unpack()[0])
+        invocation.return_value(None)
+
+    bus.register_object("/StatusNotifierWatcher", interface, register, None, None)
+    watcher = Gio.bus_own_name_on_connection(
+        bus, "org.kde.StatusNotifierWatcher", Gio.BusNameOwnerFlags.NONE, None, None
+    )
+    receiver = Receiver(Path(home) / "state", Clipboard(), Path(home) / "gallery")
+    window = Window(receiver)
+    tray = window.tray
+    window.show()
+    wait(lambda: seen and tray.available())
+    assert tray.indicator.get_icon() == "dev.meowgi.Camera"
+    assert tray.status.get_label() == "Waiting for your phone"
+    window.win.close()
+    wait(lambda: not window.win.get_visible())
+    items = {i.get_label(): i for i in tray.menu.get_children()}
+    items["Open Meowgi Camera"].activate()
+    wait(window.win.get_visible)
+
+    def login_toggle(response, expected):
+        checked = []
+        def toggle():
+            dialog = next(w for w in Gtk.Window.list_toplevels()
+                          if isinstance(w, Gtk.Dialog) and w.get_title() == "Preferences")
+            try:
+                login = next(w for w in children(dialog) if isinstance(w, Gtk.CheckButton)
+                             and w.get_label().startswith("Start Meowgi"))
+                checked.append(login.get_active())
+                login.set_active(not login.get_active())
+            finally:
+                dialog.response(response)
+            return False
+
+        GLib.timeout_add(150, toggle)
+        items["Preferences…"].activate()
+        assert checked == [expected]
+        assert startup.enabled() == (not expected if response == 1 else expected)
+
+    login_toggle(0, True)
+    login_toggle(1, True)
+    login_toggle(1, False)
+    assert receiver.cfg["keep_running"]
+    print("PASS: AppIndicator registration, close, restore, Preferences, cancel, login off and on", flush=True)
+
+    window.win.close()
+    wait(lambda: not window.win.get_visible())
+    module = next(Path("build/wingpanel/deb").rglob("libmeowgi-camera.so"))
+    with subprocess.Popen(["build/wingpanel/check", str(module)]) as panel:
+        try:
+            wait(lambda: tray.host and window.win.get_visible())
+            assert tray.indicator.get_status() == tray.ai.IndicatorStatus.PASSIVE
+            Gio.bus_unown_name(tray.owner)
+            wait(lambda: panel.poll() is not None and not tray.host)
+            assert panel.returncode == 0, panel.returncode
+            assert tray.indicator.get_status() == tray.ai.IndicatorStatus.ACTIVE
+        finally:
+            if panel.poll() is None:
+                panel.terminate()
+    print("PASS: native Wingpanel session icon, restore, receiver exit and generic tray fallback")
+    Gio.bus_unown_name(watcher)
+    wait(lambda: not tray.available())
+    window.win.close()
+    # No window manager runs in bare Xvfb. Check the request to the dock.
+    from unittest.mock import patch
+    with patch.object(window.win, "iconify") as minimize:
+        wait(lambda: minimize.called)
+    window.win.destroy()

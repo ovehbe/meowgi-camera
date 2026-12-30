@@ -7,5 +7,5 @@ Exec=meowgi-camera
 Icon=dev.meowgi.Camera
 Terminal=false
 StartupNotify=false
-Categories=Graphics;Photography;AudioVideo;
+Categories=Graphics;Photography;
 Keywords=Camera;Webcam;Photo;Clipboard;

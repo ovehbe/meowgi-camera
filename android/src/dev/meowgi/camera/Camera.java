@@ -67,6 +67,10 @@ final class Camera {
     return live != null;
   }
 
+  boolean lensReadout() {
+    return session != null && !changing && !video() && !streaming();
+  }
+
   String mode() {
     if (live != null) return "LIVE  ·  " + live.status;
     if (recording) {

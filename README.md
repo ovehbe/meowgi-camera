@@ -2,7 +2,7 @@
 
 Use an Android phone as a pocket camera for a Linux desktop. Press a mapped key to send an original JPEG to the focused chat, gather photos and video into a folder, or turn the phone into a silent webcam.
 
-**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.2.0)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
+**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.3.0)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
 
 Android 8 or later, with full-screen previews for portrait phones like the Qin F22 Pro and square screens like the Zinwa Q25. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
 
@@ -22,7 +22,7 @@ If you previously installed the Linux receiver, quit the running app from Prefer
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo apt install ./meowgi-camera_0.2.0-1_all.deb
+sudo apt install ./meowgi-camera_0.3.0-1_all.deb
 meowgi-camera
 ```
 

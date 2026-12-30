@@ -12,11 +12,11 @@ import threading
 import time
 import zipfile
 
-from . import api
-from .desktop import Clipboard, Gtk, Gdk, GLib, GdkPixbuf, gi
+from . import api, startup
+from .desktop import Clipboard, Gtk, Gdk, GLib, GdkPixbuf
 from .server import Receiver, PORT
+from .tray import ICON, Tray
 
-ICON = "dev.meowgi.Camera"
 CSS = b"""
 #status {background:#132c32; color:#fafaf6; border-radius:15px; padding:17px 20px;}
 #status .sub {color:#b2d5ce;}
@@ -185,44 +185,35 @@ class Window:
         self.changing = False
         self.notice = ""
         self.serial = 0
-        self.tray()
+        self.tray = Tray(self)
         GLib.timeout_add(450, self.tick)
         self.tick()
 
-    def tray(self):
-        try:
-            gi.require_version("AyatanaAppIndicator3", "0.1")
-            from gi.repository import AyatanaAppIndicator3 as AI
-
-            self.indicator = AI.Indicator.new(ICON, ICON, AI.IndicatorCategory.APPLICATION_STATUS)
-            self.indicator.set_status(AI.IndicatorStatus.ACTIVE)
-            menu = Gtk.Menu()
-            self.tray_status = Gtk.MenuItem(label="Waiting")
-            self.tray_status.set_sensitive(False)
-            menu.append(self.tray_status)
-            for name, fn in [
-                ("Open Meowgi Camera", self.show),
-                ("Copy latest", self.latest),
-                ("Capture folder", lambda: self.open(self.r.store.root)),
-                ("Quit receiver", Gtk.main_quit),
-            ]:
-                item = Gtk.MenuItem(label=name)
-                item.connect("activate", lambda _, f=fn: f())
-                menu.append(item)
-            menu.show_all()
-            self.indicator.set_menu(menu)
-            self.menu = menu
-        except (ImportError, ValueError, GLib.Error):
-            self.tray_status = None
-
     def hide(self, *_):
+        if not self.r.cfg.get("keep_running", True):
+            Gtk.main_quit()
+            return True
+        if not self.tray.available():
+            # No status area on this desktop. Leave a way back via the dock.
+            self.win.iconify()
+            return True
         self.serial += 1
         self.last_change = -1
         self.win.hide()
         return True
 
+    def present_dialog(self):
+        for dialog in Gtk.Window.list_toplevels():
+            if isinstance(dialog, Gtk.Dialog) and dialog.get_visible() and dialog.get_modal():
+                dialog.present()
+                return True
+        return False
+
     def show(self):
+        if self.present_dialog():
+            return False
         self.win.show_all()
+        self.win.deiconify()
         self.set_preview()
         self.tick()
         self.win.present()
@@ -274,8 +265,7 @@ class Window:
             )
         )
         self.detail.set_ellipsize(3)
-        if self.tray_status:
-            self.tray_status.set_label(title)
+        self.tray.update(title)
         if self.notice != r.notice:
             self.notice = r.notice
             self.note.set_text(self.notice)
@@ -522,13 +512,49 @@ class Window:
         r.until = r.tries = 0
         r.pair_code = ""
 
+    def show_preferences(self):
+        if not self.present_dialog():
+            self.show()
+            self.preferences()
+
     def preferences(self):
         r, cfg = self.r, self.r.cfg
         d = Gtk.Dialog(title="Preferences", transient_for=self.win, modal=True)
         d.add_buttons("Quit receiver", 2, "Cancel", 0, "Save", 1)
-        area = d.get_content_area()
-        area.set_border_width(22)
+        scroll = Gtk.ScrolledWindow()
+        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroll.set_min_content_width(430)
+        scroll.set_propagate_natural_height(True)
+        scroll.set_max_content_height(490)
+        area = box(True)
+        area.set_border_width(20)
         area.set_spacing(10)
+        scroll.add(area)
+        d.get_content_area().pack_start(scroll, True, True, 0)
+        area.add(label("Desktop", "head"))
+        login = Gtk.CheckButton(label="Start Meowgi Camera at login")
+        try:
+            login.set_active(startup.enabled())
+        except GLib.Error:
+            login.set_sensitive(False)
+            area.add(label("Could not read the desktop startup entry.", "dim-label"))
+        area.add(login)
+        keep = Gtk.CheckButton(label="Keep receiving when I close the window")
+        keep.set_active(cfg.get("keep_running", True))
+        area.add(keep)
+        hint = label("", "dim-label")
+
+        def explain(*_):
+            hint.set_text(
+                "Closing quits the receiver." if not keep.get_active()
+                else "Closing sends Meowgi to the system tray." if self.tray.available()
+                else "No tray detected. Closing minimizes to the dock."
+            )
+
+        keep.connect("toggled", explain)
+        explain()
+        area.add(hint)
+        area.add(Gtk.Separator())
         area.add(label("Save new captures in"))
         folder = Gtk.FileChooserButton(title="Capture folder", action=Gtk.FileChooserAction.SELECT_FOLDER)
         folder.set_filename(cfg["root"])
@@ -547,18 +573,30 @@ class Window:
         area.add(label("Virtual camera device"))
         cam = Gtk.Entry(text=cfg["camera"])
         area.add(cam)
-        area.add(label("Trusted phones", "head"))
+        if cfg["devices"]:
+            area.add(label("Trusted phones", "head"))
         forget = {}
         for device, info in cfg["devices"].copy().items():
             forget[device] = Gtk.CheckButton(label="Forget " + info["name"] + " · " + device[:8])
             area.add(forget[device])
         d.show_all()
-        response = d.run()
-        if response == 2:
-            Gtk.main_quit()
-        if response == 1:
-            if re.fullmatch("/dev/video[0-9]+", cam.get_text()):
+        error = label("", "error")
+        error.set_line_wrap(True)
+        error.set_max_width_chars(48)
+        d.get_content_area().add(error)
+        while True:
+            response = d.run()
+            if response == 2:
+                Gtk.main_quit()
+            if response != 1:
+                break
+            try:
+                if not re.fullmatch("/dev/video[0-9]+", cam.get_text()):
+                    raise ValueError("Use a device such as /dev/video42")
+                if login.get_sensitive():
+                    startup.set_enabled(login.get_active())
                 cfg.update(
+                    keep_running=keep.get_active(),
                     root=folder.get_filename() or cfg["root"],
                     paste=paste.get_active(),
                     shortcut=key.get_active_id(),
@@ -568,8 +606,10 @@ class Window:
                     if widget.get_active():
                         r.forget(device)
                 r.save()
-            else:
-                self.note.set_text("Use a device such as /dev/video42")
+                break
+            except (OSError, ValueError, GLib.Error) as exc:
+                error.set_text(str(exc))
+                error.show()
         d.destroy()
 
 

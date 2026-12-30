@@ -1,0 +1,11 @@
+Package: meowgi-camera-wingpanel
+Version: 0.3.0-1
+Section: graphics
+Priority: optional
+Architecture: amd64
+Maintainer: Meowgi Camera <63689864+ovehbe@users.noreply.github.com>
+Depends: meowgi-camera (>= 0.3.0), io.elementary.wingpanel (>= 8), io.elementary.wingpanel (<< 9), libwingpanel3, libgtk-3-0t64, libglib2.0-0t64, libc6
+Homepage: https://github.com/ovehbe/meowgi-camera
+Description: Native elementary OS 8 panel icon for Meowgi Camera
+ Adds a camera indicator and quick actions to Wingpanel while the signed-in
+ user is running the Meowgi Camera receiver.

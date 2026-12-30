@@ -23,16 +23,25 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           mkdir -p build/legacy
-          git archive 2bf48a154de36aae8e1207412bcdad4ab8dfd634 android | tar -x -C build/legacy
+          git archive 23647681a045963541286d371e0772e4c19d3812 android | tar -x -C build/legacy
           build/legacy/android/build.sh
           android/build.sh
           linux/build.sh
       - name: Install Linux package and test tools
         run: |
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update -qq
-          sudo apt-get install -y ./dist/*.deb xvfb python3-pil sway
+          sudo apt-get install -y ./dist/meowgi-camera_*_all.deb xvfb python3-pil sway valac libgtk-3-dev libgee-0.8-dev desktop-file-utils
           command -v meowgictl
           meowgictl --help
+          desktop-file-validate linux/packaging/*.desktop
+      - name: Build elementary OS 8 panel module and exercise both tray menus
+        run: |
+          tests/panel-sdk.sh
+          export WINGPANEL_ROOT="$PWD/build/panel-sdk"
+          export LD_LIBRARY_PATH="$WINGPANEL_ROOT/usr/lib/x86_64-linux-gnu"
+          linux/wingpanel/build.sh
+          export XDG_DATA_DIRS="$PWD/build/wingpanel/deb/usr/share:/usr/local/share:/usr/share"
+          PYTHONPATH=/usr/lib/meowgi-camera timeout 60 dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/desktop.py
       - name: Run transport, clipboard and storage tests
         run: |
           xvfb-run -a tests/installed.sh
