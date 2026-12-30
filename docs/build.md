@@ -11,7 +11,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
 android/build.sh
 linux/build.sh
-(cd dist && sha256sum meowgi-camera-0.4.0.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb > SHA256SUMS)
+(cd dist && sha256sum meowgi-camera-0.4.1.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb > SHA256SUMS)
 ```
 
 The Linux build produces a receiver and a separate webcam setup package. The Wingpanel module has its own build and follows its own version. It is unchanged since 0.3.0. The build scripts take optional `BT` and `ANDROID_JAR` overrides. Ubuntu needs `dpkg-dev`, `xz-utils` and a JDK for these commands. `android/generate.py` produces the manifest, action arrays and suggested mapping in `build/android`. Fixed ZIP timestamps and sorted classes stabilize Android inputs. The Debian build uses a fixed timestamp and root ownership metadata, with no superuser privileges needed to build. Exact package bytes depend on tool versions and the signing key.
@@ -29,7 +29,7 @@ export LD_LIBRARY_PATH="$WINGPANEL_ROOT/usr/lib/x86_64-linux-gnu"
 linux/wingpanel/build.sh
 export XDG_DATA_DIRS="$PWD/build/wingpanel/deb/usr/share:$PWD/build/deb/usr/share:/usr/local/share:/usr/share"
 PYTHONPATH=linux dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/desktop.py
-(cd dist && sha256sum meowgi-camera-0.4.0.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb meowgi-camera-wingpanel_0.3.0-1_amd64.deb > SHA256SUMS)
+(cd dist && sha256sum meowgi-camera-0.4.1.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb meowgi-camera-wingpanel_0.3.0-1_amd64.deb > SHA256SUMS)
 ```
 
 ## Android upgrades
@@ -47,7 +47,7 @@ export MEOWGI_KEYSTORE="$HOME/.local/private/meowgi/meowgi.p12"
 export MEOWGI_PASSWORD="$(cat "$HOME/.local/private/meowgi/password.txt")"
 android/build.sh
 unset MEOWGI_PASSWORD
-"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/meowgi-camera-0.4.0.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/meowgi-camera-0.4.1.apk
 ```
 
 Without these variables the script creates or reuses a developer key under `$XDG_CONFIG_HOME/meowgi-camera` or `~/.config/meowgi-camera` with a standard development password. CI uses an ephemeral development key. Those builds cannot update the private test APK. If switching certificates without an Android signing lineage, export or deliver pending media before uninstalling. Use a separate, securely managed production key and distribution plan before public release.
@@ -64,7 +64,9 @@ dbus-run-session -- xvfb-run -a tests/run.sh
 
 The second suite downloads one SHA-256-pinned JSON library for JVM tests. Android supplies its own JSON implementation at runtime. The GitHub Actions workflow also creates a disposable Android 12 x86_64 emulator with camera emulation. When DKMS is available it creates a temporary loopback camera on the hosted runner and tests reading a frame. Published packages contain no camera captures or test state.
 
-For the upgrade test CI also builds the Android source at the 0.3.0 release with the same temporary CI key as the new build. It upgrades the app while a session is open and a photograph is queued. The release signing kit stays outside CI.
+For the upgrade test CI also builds the Android source at the 0.4.0 release with the same temporary CI key as the new build. It upgrades the app while a session is open and a photograph is queued. The release signing kit stays outside CI.
+
+The Android emulator drives both camera inputs. With Chrome using the Linux camera and microphone, the test switches via the Activity alias, mutes, then switches back via the on-screen button. It checks decoded frames, the stream identity, the mic connection before mute and the original Chrome tracks after the two flips. The local JVM tests cover rotation, crop and fitting mismatched sensor sizes.
 
 The Ubuntu workflow installs the webcam package, checks the systemd service, and runs a disposable PipeWire session. The Chrome check exercises getUserMedia against the real loopback and a generated tone sent by the simulated phone. The test grants browser permission to its own temporary local page in an isolated profile. It does not use a fake browser camera. Keep these tests on disposable CI workers.
 

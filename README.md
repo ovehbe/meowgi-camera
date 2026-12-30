@@ -2,15 +2,17 @@
 
 Use an Android phone as a pocket camera for a Linux desktop. Press a mapped key to send an original JPEG to the focused chat, gather photos and video into a folder, or turn the phone into a wireless webcam and microphone.
 
-**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.0)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
+**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.1)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
 
 Android 8 or later, with full-screen previews for portrait phones like the Qin F22 Pro and square screens like the Zinwa Q25. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
 
 ## Updating from a previous preview
 
-Install the new APK over the existing one and open it. **Keep app data and leave the old app installed until Android updates it.** The package ID and signing certificate are unchanged. Existing pairing, active session and pending items migrate in place. The phone also publishes any pending originals to the gallery. Originals already delivered and removed by 0.1.0 remain on their original PC.
+**Already using 0.4.0?** Install just `meowgi-camera-0.4.1.apk` over the old app. You can now switch between the front and rear cameras while live. Keep your current Linux packages, pairings and Key Mapper assignments.
 
-If you previously installed the Linux receiver, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. All 21 Key Mapper components are unchanged. Upgrade both apps for microphone support. If you have the 0.3.0 Wingpanel add-on, keep it. It works with 0.4.0. The [webcam add-on](#webcam) is a separate download.
+For earlier previews, install the new APK over the existing one and open it. **Keep app data and leave the old app installed until Android updates it.** The package ID and signing certificate are unchanged. Existing pairing, active session and pending items migrate in place. The phone also publishes any pending originals to the gallery. Originals already delivered and removed by 0.1.0 remain on their original PC.
+
+If your Linux receiver is older than 0.4.0, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. All 21 Key Mapper components are unchanged. Upgrade both apps for microphone support. The 0.3.0 Wingpanel add-on still works with the 0.4.0 receiver. The [webcam add-on](#webcam) is a separate download.
 
 ## First five minutes
 
@@ -135,7 +137,7 @@ On elementary OS 8 the optional native Wingpanel package adds a camera icon whil
 
 ### Install on elementary OS 8 or Ubuntu 24.04
 
-Version 0.3 required manual driver setup. In 0.4, download the **receiver** and **webcam** packages from the [private release](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.0). Quit the old receiver, open a terminal in the download folder and run this once.
+Version 0.3 required manual driver setup. In 0.4, download the **receiver** and **webcam** packages from the [private release](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.1). Quit the old receiver, open a terminal in the download folder and run this once.
 
 ```sh
 sudo apt install "linux-headers-$(uname -r)" ./meowgi-camera_0.4.0-1_all.deb ./meowgi-camera-webcam_0.4.0-1_all.deb
@@ -150,7 +152,10 @@ If Secure Boot requests key enrollment, finish Ubuntu's Machine Owner Key enroll
 1. Pair the phone and make the intended computer primary. To include voice, open **••• → Webcam settings** on the phone, turn on **Use phone microphone**, tap **Save** and allow microphone access. This defaults off and is remembered separately for each primary computer. Your Android device may also have a system-wide microphone privacy switch.
 2. Hold the phone in the orientation you want. Start **Webcam** using your mapped button (suggested **6**) or the camera actions menu. Keep the app visible. Look for **LIVE** and **MIC ON**. If you use PC speakers, try headphones to prevent echo.
 3. Open or refresh your meeting app. Select **Meowgi Camera** for video and **Meowgi Microphone** separately for audio. Allow the website both permissions. Some camera apps offer video only. In Chrome check **Settings → Privacy and security → Site settings → Camera** and **Microphone**. A sandboxed app may require its own camera and microphone permissions.
-4. Tap the **LIVE** badge to turn off the phone microphone. The virtual source stays available with silence until video stops. To re-enable it, tap the badge, enable the microphone and save. Mute persists for the next call. Stop streaming with your mapped button or **End live**. Check the selected microphone in the meeting app if you end the phone stream during a call. Some apps switch to a physical input when the virtual source disappears.
+4. To show an object and then return to your face, tap **Flip** at the lower left. It replaces **Video** during a call. If controls are hidden, hold the preview to reveal them or use your **Switch camera** mapping (`*` in the suggested layout, `dev.meowgi.camera/.SwitchCamera`). The **LIVE** badge shows **Rear** or **Front**. The picture may pause briefly. Your microphone stays on or muted as you left it.
+5. Tap the **LIVE** badge to turn off the phone microphone. The virtual source stays available with silence until video stops. To re-enable it, tap the badge, enable the microphone and save. Mute persists for the next call. Stop streaming with your mapped button or **End live**. Check the selected microphone in the meeting app if you end the phone stream during a call. Some apps switch to a physical input when the virtual source disappears.
+
+**When you flip.** Zoom returns to 1×, exposure compensation to zero and the torch switches off. Wait for the new picture before flipping again. If a lens fails to start, Meowgi tries to restore the previous one. You can use **End live** during the switch. For a local MP4, stop recording before changing lenses.
 
 **Privacy.** A local standby picture keeps the device visible to browsers while Meowgi is running. It does not activate the phone. Disable **Keep Meowgi Camera visible between calls** to show the camera only while streaming. In that case, start the phone before opening the camera picker. The **Allow microphone audio** switch on Linux can block incoming audio. After re-enabling it, restart the stream. The live session sends audio and video only to the primary, with no media saved or queued.
 
