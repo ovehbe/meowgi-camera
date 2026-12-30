@@ -11,7 +11,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
 android/build.sh
 linux/build.sh
-(cd dist && sha256sum *.apk *.deb > SHA256SUMS)
+(cd dist && sha256sum meowgi-camera-0.2.0.apk meowgi-camera_0.2.0-1_all.deb > SHA256SUMS)
 ```
 
 The build scripts take optional `BT` and `ANDROID_JAR` overrides. Ubuntu needs `dpkg-dev`, `xz-utils` and a JDK for these commands. `android/generate.py` produces the manifest, action arrays and suggested mapping in `build/android`. Fixed ZIP timestamps and sorted classes stabilize Android inputs. The Debian build uses a fixed timestamp and root ownership metadata, with no superuser privileges needed to build. Exact package bytes depend on tool versions and the signing key.
@@ -31,7 +31,7 @@ export MEOWGI_KEYSTORE="$HOME/.local/private/meowgi/meowgi.p12"
 export MEOWGI_PASSWORD="$(cat "$HOME/.local/private/meowgi/password.txt")"
 android/build.sh
 unset MEOWGI_PASSWORD
-"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/*.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/meowgi-camera-0.2.0.apk
 ```
 
 Without these variables the script creates or reuses a developer key under `$XDG_CONFIG_HOME/meowgi-camera` or `~/.config/meowgi-camera` with a standard development password. CI uses an ephemeral development key. Those builds cannot update the private test APK. If switching certificates without an Android signing lineage, export or deliver pending media before uninstalling. Use a separate, securely managed production key and distribution plan before public release.
@@ -41,15 +41,18 @@ Without these variables the script creates or reuses a developer key under `$XDG
 Use a clean machine or disposable VM for installation tests. Do not run the AVD script against a personal ADB session. It changes display settings and restarts the test app.
 
 ```sh
-sudo apt install ./dist/*.deb xvfb python3-pil curl
+sudo apt install ./dist/meowgi-camera_0.2.0-1_all.deb xvfb python3-pil curl
 xvfb-run -a tests/installed.sh
 xvfb-run -a tests/run.sh
 ```
 
 The second suite downloads one SHA-256-pinned JSON library for JVM tests. Android supplies its own JSON implementation at runtime. The GitHub Actions workflow also creates a disposable Android 12 x86_64 emulator with camera emulation. When DKMS is available it creates a temporary loopback camera on the hosted runner and tests reading a frame. Published packages contain no camera captures or test state.
 
+For the upgrade test CI also builds the Android source at the 0.1.0 release with the same temporary CI key as the new build. It upgrades the app while a session is open and a photograph is queued. The release signing kit stays outside CI.
+
 ## API references
 
+- [Android shared media storage](https://developer.android.com/training/data-storage/shared/media) and [camera preview framing](https://developer.android.com/media/camera/camera2/camera-preview)
 - [Android Camera2 supported stream combinations](https://developer.android.com/reference/android/hardware/camera2/CameraDevice) and [JPEG orientation](https://developer.android.com/reference/android/hardware/camera2/CaptureResult#JPEG_ORIENTATION)
 - [Android media format settings](https://developer.android.com/reference/android/media/MediaFormat), [persisted jobs](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPersisted(boolean)) and [network discovery](https://developer.android.com/reference/android/net/nsd/NsdManager)
 - [Activity aliases](https://developer.android.com/guide/topics/manifest/activity-alias-element) and [Android app updates](https://developer.android.com/google/play/app-updates)

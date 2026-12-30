@@ -2,25 +2,46 @@
 
 Use an Android phone as a pocket camera for a Linux desktop. Press a mapped key to send an original JPEG to the focused chat, gather photos and video into a folder, or turn the phone into a silent webcam.
 
-**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.1.0)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
+**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.2.0)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
 
-Android 8 or later, developed for the small portrait screen of the Qin F22 Pro. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
+Android 8 or later, with full-screen previews for portrait phones like the Qin F22 Pro and square screens like the Zinwa Q25. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
+
+## Updating from 0.1.0
+
+Install the new APK over the existing one and open it. **Keep app data and leave the old app installed until Android updates it.** The package ID and signing certificate are unchanged. Existing pairing, active session and pending items migrate in place. The phone also publishes any pending originals to the gallery. Originals already delivered and removed by 0.1.0 remain on their original PC.
+
+If you previously installed the Linux receiver, quit the running app from Preferences or the tray. Install the new package with the command below, then reopen it. Its device trust list, index and files carry over. Both versions speak the same LAN protocol.
 
 ## First five minutes
 
 1. Sign into the GitHub account with access to this repository. Download the APK, Debian package and `SHA256SUMS` from the release. In the folder with all three, run the commands below. The package uses Ubuntu repositories to install dependencies.
 2. Launch **Meowgi Camera** from Applications. Select **Pair phone**. Keep the ID and eight-digit code visible.
-3. On Android, allow the downloaded APK to install from your chosen file manager or browser. Open it and allow Camera. **Pair Linux** searches Wi-Fi. If necessary, type the computer's IPv4 address. Choose **Check ID**.
+3. On Android, allow the downloaded APK to install from your chosen file manager or browser. Open it and allow Camera. On Android 8 or 9 also grant storage access for gallery copies. **Pair Linux** searches Wi-Fi. If necessary, type the computer's IPv4 address. Choose **Check ID**.
 4. Compare **all five groups** of the computer ID on both screens. Only enter the one-use code if the IDs match. The code lasts two minutes, with five attempts. The phone remembers the address and certificate. A green **Online** badge means the control link is ready.
 5. Put the cursor in an image-capable editor on the PC. Tap **Copy** on the phone, then paste manually as a first test. Try **Paste** on X11. You can keep the Linux window closed.
 
 ```sh
 sha256sum -c SHA256SUMS
-sudo apt install ./meowgi-camera_0.1.0-1_all.deb
+sudo apt install ./meowgi-camera_0.2.0-1_all.deb
 meowgi-camera
 ```
 
 Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the capture root, paste permission, paste chord and virtual camera device. New sessions use the new root. Existing sessions keep their original directory.
+
+## On the phone
+
+- Every completed photo and recorded MP4 goes into **DCIM/Meowgi Camera**. Your usual Gallery can see it, even without a PC. Save, copy, paste and session shots all keep an original. Live webcam frames are never recorded. Gallery apps with backup enabled may include this folder according to your phone settings.
+- The default **Fill screen** preview uses the whole display behind the controls. Only the viewfinder is center-cropped. Tap the zoom and EV badge or choose **••• → Show full frame** to see every edge before photographing a document. Tap again to fill the screen. Your choice is remembered. **Long-press the picture** to hide the controls or bring them back. The mode badge stays available while recording or streaming.
+- **Outbox** shows gallery work and delivery counts for each computer. Wait for gallery work to finish before clearing app data. Pending uploads use a private copy until every destination has confirmed storage, so an offline computer can temporarily double the space used. Editing or removing a gallery copy does not cancel its queued transfer. If saving fails, free some space or grant legacy storage permission, then tap **Retry**.
+
+## Multiple computers and phones
+
+1. On the next Linux PC choose **Pair phone**. On Android tap the connection badge or **••• → Computers**, then **Add computer**. Check its ID and enter its own code. Add each computer separately.
+2. The first PC is **Primary**. It receives originals plus explicit clipboard and webcam actions. Additional PCs start as **Mirror** and receive new originals simultaneously, including video. Each retries independently. The dot on the badge shows primary connectivity and the count includes all connected PCs.
+3. Tap a computer to make it primary, reconnect or stop mirroring new captures. Switching leaves the former primary as a mirror. Stopping mirroring leaves previously queued transfers intact. **Forget** cancels pending transfers to that PC after confirmation. Re-pair the same computer at its new address if its IP changes.
+4. On any PC, use **Add phone** for another handset. Each phone has its own one-use pairing code and trust record. Leave both viewfinders open to see both online. Use the **Recent captures** dropdown to show just one phone or a session. Preferences can revoke phones individually. A single virtual camera node accepts one live stream at a time.
+
+The first pairing receives photos and video taken before any PC was paired. Later PCs only receive new captures. Set destinations before starting a session if you want a complete batch everywhere. A PC missing part of a session refuses batch clipboard requests. Remote copy, paste and webcam never fall back to another PC while the primary is offline.
 
 ## Key Mapper
 
@@ -62,7 +83,7 @@ All entries are exported Activity aliases of one no-display dispatcher. The labe
 
 - Tap the viewfinder to refocus at the center. Continuous autofocus runs where supported. **Light** toggles the torch. **− / +** change zoom in 0.5× steps. Exposure uses the camera's compensation steps. Use **•••** for all controls without mapping a key.
 - For a board or label, start at 1×. Move back slightly if the print looks soft. Document mode adds framing guides and asks for high-quality sharpening where available. It keeps the original frame and requests JPEG quality 100. Ordinary photos request 98. The app chooses the largest advertised standard Camera2 JPEG size. The phone's camera software controls the actual encoding.
-- The mint shutter requests paste while online. Hold it for save only. **Copy** requests a real clipboard image. JPEG bytes on disk stay unchanged, including EXIF. The clipboard image is decoded with orientation applied. On a metered or slow link, the original can arrive after the four-second clipboard window closes.
+- The mint shutter requests paste when the primary is online. Hold it for save only. **Copy** requests a real clipboard image. JPEG bytes on disk stay unchanged, including EXIF. The clipboard image is decoded with orientation applied. On a metered or slow link, the original can arrive after the four-second clipboard window closes.
 - **Video** starts and stops silent H.264 MP4 recording. **Webcam** switches to a separate live mode. Finish one mode before using another. Hold the phone in the desired orientation before starting either. Leaving the viewfinder stops the stream and attempts to finalize recording. The app never requests the microphone.
 - A white blink marks capture. When connected, the time reported next to a copy or paste result runs from creating the shutter request to receiving the desktop receipt. It includes camera, storage, transfer and clipboard processing. A paste result means the shortcut was issued. Only the receiving app knows whether it accepted the attachment.
 
@@ -79,9 +100,9 @@ Press **8**, take photos using any capture action, optionally press **5** to sta
 
 **9** wakes delivery. Transfers already happen automatically. **0** copies the files in the current or most recently finished session. **#** requests paste of those files. Wait for the queue to drain before either batch action. An incomplete batch never triggers a deferred paste. For older groups use the desktop session selector.
 
-The phone keeps original bytes in private storage until Linux confirms the capture ID and SHA-256. The queue and current session survive ordinary process death. HTTP, a Proxmox service and a cloud account play no part in delivery. Keep the camera open for fastest reconnection. A persisted Android job retries while the UI is closed when scheduling, battery settings and network availability permit. Force-stop suspends Android jobs until the app is opened again. A powered-off or locked-after-reboot device may need unlocking.
+The phone retains a private outbox copy until the gallery has published the file and every assigned computer has confirmed its ID and SHA-256. The queue and current session survive ordinary process death. HTTP, a Proxmox service and a cloud account play no part in delivery. Keep the camera open for fastest reconnection. A persisted Android job retries while the UI is closed when scheduling, battery settings and network availability permit. Force-stop suspends Android jobs until the app is opened again. A powered-off or locked-after-reboot device may need unlocking.
 
-**Outbox → Retry** reconnects immediately. **Export** copies recoverable pending bytes to a directory you select without removing them from the queue. An interruption during recording can leave an unfinished MP4 that will not play. Completed items have separate metadata and will retry automatically. Check free storage before long sessions. Uninstalling or clearing phone data removes unsent files. If changing computers, pending items will be sent to the newly paired one. Finish or export them first.
+**Outbox → Retry** reconnects immediately. **Export** copies recoverable pending bytes to a directory you select without removing them from the queue. An interruption during recording can leave an unfinished MP4 that will not play. Completed items have separate metadata and will retry automatically. Check free storage before long sessions. Uninstalling or clearing phone data removes the outbox and pairing records. Published gallery originals remain. A new mirror never inherits previously assigned items.
 
 ## On Linux
 
@@ -115,7 +136,7 @@ Press **6** after pairing. Wait for **On air** before opening the browser, OBS o
 | Symptom | Check |
 |---|---|
 | PC is missing | Use the IPv4 address shown in Pair phone. Avoid guest Wi-Fi isolation. Avahi discovery uses mDNS. Restrict inbound TCP 47437 to your trusted LAN or phone in your existing firewall. Do not forward the port to the Internet. |
-| ID mismatch | Cancel. Check that it is the intended PC. After an OS reinstall or address change, forget the old peer and pair again. |
+| ID mismatch | Cancel. Check that it is the intended PC. After an address change, pair again and compare IDs. After an OS reinstall, verify the new ID on the computer before trusting it. Review the old queue before forgetting the old ID. |
 | Upload stalls | Start the receiver, check free space and write permission, then use Outbox → Retry. Keep the camera foregrounded for the test. Avoid moving a session folder during transfer. |
 | Paste did nothing | Check `echo "$XDG_SESSION_TYPE"`, the paste switch, target focus and the destination's image support. Try normal Ctrl+V or file drag. Never assume multiple attachments work through paste. |
 | Webcam missing | Start the producer before the consumer. Check the chosen device, kernel module and permissions, then try the lower-resolution profile. |

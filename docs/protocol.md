@@ -27,6 +27,8 @@ with socket.socket(socket.AF_UNIX) as conn:
         print(result['data'][0]['path'])
 ```
 
+Use the `phones` map in `meowgictl status` for paired phone IDs and names. The `connected` map contains live phone IDs and pending counts. Filter recent captures with `meowgictl recent --device DEVICE` or an optional `"device"` field on the JSON recent command.
+
 ## Phone to computer, version 1
 
 The desktop advertises `_meowgi._tcp` using Avahi and listens on TCP 47437, IPv4. The phone discovers services via NSD or uses a manually entered address. Discovery conveys no trust. Every connection uses TLS 1.2 or newer. This is a local desktop endpoint with an application-specific pinned certificate. Do not publish it to the Internet.
@@ -35,6 +37,12 @@ The desktop advertises `_meowgi._tcp` using Avahi and listens on TCP 47437, IPv4
 2. Linux accepts five attempts during a 120-second pairing window opened locally. The `pair` hello includes `v:1`, `device`, `lane:"pair"`, `name` and an eight-character numeric `code`. Success consumes the code and returns a random 256-bit token as hex. Only its SHA-256 digest is persisted by Linux. Re-pairing replaces that device's access. Android stores the token, device ID, host and pin under app-private preferences with backup disabled.
 3. Subsequent hellos include `v:1`, `device`, `token` and a `lane`. A successful response includes `ok:true`. Failed requests return `ok:false` and a short error when possible. The desktop never accepts an unauthenticated upload. Removing a phone on Linux also shuts down its open lanes.
 4. Each JSON frame has a four-byte unsigned big-endian length and UTF-8 JSON object, capped at 16 KiB. Media bodies are raw bytes. Heartbeats use `op:"ping"` with the current `pending` count on control. Idle connections may be discarded after 25 seconds.
+
+### Multiple destinations in 0.2
+
+The pairing reply may include `computer`, the short desktop host name used only as a display label. Version 0.1 peers can omit or ignore this field. Trust and routing use the full pinned certificate digest. Each phone maintains separate control and media connections to every trusted receiver. Each receiver stores phone credentials independently.
+
+For every capture, the phone snapshots its destination set and saves a private delivery record. Every successful receipt removes just the matching destination. Its gallery publication has its own receipt. Retried deliveries to unavailable mirrors use the original ID, timestamp and sequence. Neither the destination list nor gallery URI is included in the upload. A newly added mirror does not receive historical media. Only the primary is eligible for a fresh clipboard ticket, session clipboard command or explicit live stream.
 
 ### Control
 
@@ -63,7 +71,7 @@ On each lane the sender offers one item at a time. Photos use a warm connection.
 
 A single capture has an empty session and sequence 0. The desktop chooses all paths. A session's stamp comes from the phone's local clock. An existing folder gets a unique suffix. The desktop reserves the ID, sequence, digest and path in SQLite. The reply is either an existing receipt or `{"ok":true,"offset":N}`. The sender skips N bytes and sends the remaining `size-N` bytes. Incomplete transfers stay hidden as .part files. A wrong digest discards the partial data. Limits are 128 MiB for JPEG and 64 GiB for MP4, with an additional free-space check.
 
-The receiver verifies byte count, file signature and SHA-256, sets capture mtime, performs a no-overwrite atomic rename, syncs the directory, commits the database and acknowledges `stored` (capture ID), `sha` and `result`. A retry after a lost receipt verifies the stored file again without a second clipboard event. The phone retires the durable item only after matching the ID and digest. Filesystem guarantees assume local durable storage. Keep the desktop state directory and capture root on trusted storage. A changed or missing acknowledged original is not silently overwritten.
+The receiver verifies byte count, file signature and SHA-256, sets capture mtime, performs a no-overwrite atomic rename, syncs the directory, commits the database and acknowledges `stored` (capture ID), `sha` and `result`. A retry after a lost receipt verifies the stored file again without a second clipboard event. The phone retires that receiver’s copy only after matching the ID and digest. Filesystem guarantees assume local durable storage. Keep the desktop state directory and capture root on trusted storage. A changed or missing acknowledged original is not silently overwritten.
 
 ### Live
 
