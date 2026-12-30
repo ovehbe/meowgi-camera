@@ -663,12 +663,17 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     list.addView(hint);
     Switch small = option(list, "Use 480p instead of 720p", link.prefs.getBoolean("small", false));
     list.addView(label("Resolution applies on the next stream.", 12, SUB));
+    Switch restart = option(list, "Restart webcam on flip",
+        link.prefs.getBoolean("restartOnFlip", false));
+    list.addView(label("Try this if you see stripes after flipping. Audio reconnects too. "
+        + "Check the selected mic in your call.", 12, SUB));
     show(new AlertDialog.Builder(this)
         .setTitle("Webcam settings")
         .setView(scroll)
         .setNegativeButton("Cancel", null)
         .setPositiveButton("Save", (d, n) -> {
-          link.prefs.edit().putBoolean("small", small.isChecked()).apply();
+          link.prefs.edit().putBoolean("small", small.isChecked())
+              .putBoolean("restartOnFlip", restart.isChecked()).apply();
           if (pc != null && pc == link.primary && enabled != mic.isChecked())
             setMicrophone(mic.isChecked());
         }));

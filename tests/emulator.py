@@ -107,8 +107,8 @@ def test(root):
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
     receiver.standby()
-    latest = "dist/meowgi-camera-0.4.1.apk"
-    legacy = Path("build/legacy/dist/meowgi-camera-0.4.0.apk")
+    latest = "dist/meowgi-camera-0.4.2.apk"
+    legacy = Path("build/legacy/dist/meowgi-camera-0.4.1.apk")
     adb("install", str(legacy) if legacy.exists() else latest)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
@@ -125,7 +125,7 @@ def test(root):
     adb("shell", "am", "force-stop", PACKAGE)
     if legacy.exists():
         assert "Success" in adb("install", "-r", latest)
-        print("Updated 0.4.0 with offline session item in place", flush=True)
+        print("Updated 0.4.1 with offline session item in place", flush=True)
     action("MainActivity")
     time.sleep(4)
     screen("portrait")
@@ -231,12 +231,16 @@ def test(root):
     print("PASS: separate cards, cancel, clean startup, long press and recording badge", flush=True)
     if os.getenv("MEOWGI_TEST_CAMERA"):
         from browser import check_chrome
-        frames = []
+        from test_picture import check_pattern
         output = receiver.camera.frame
+        frame_count = 0
+        latest_frame = None
 
         def observe(frame):
+            nonlocal frame_count, latest_frame
             output(frame)
-            frames.append(time.monotonic())
+            latest_frame = frame
+            frame_count += 1
 
         receiver.camera.frame = observe
         action("Webcam")
@@ -249,20 +253,29 @@ def test(root):
         mic = voice.socket
         assert mic is not None
 
-        def badge(lens, sound):
+        def badge(lens, sound, shot, connection):
             def found():
-                return any("LIVE " in n.get("text","") and lens in n.get("text","")
-                           and sound in n.get("text","") for n in nodes())
-            wait(found, 18)
-            count = len(frames)
-            wait(lambda: len(frames) >= count + 3, 8)
-            assert receiver.voice is voice, "Video connection was replaced"
+                return any(all(word in n.get("text", "") for word in ("LIVE ", lens, sound, "On air"))
+                           for n in nodes())
+            wait(found, 20)
+            count = frame_count
+            wait(lambda: frame_count >= count + 6, 10)
+            assert receiver.voice is connection, "Unexpected video session"
+            frame = latest_frame
+            subprocess.run([
+                "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-s", "1280x720",
+                "-pix_fmt", "yuv420p", "-i", "pipe:0", "-frames:v", "1", "-threads:v", "1",
+                "build/decoded-" + shot + ".png"
+            ], input=frame, check=True, timeout=12)
+            stripes, detail = check_pattern(frame)
+            print(f"PASS: {shot} decoded pattern, {stripes} high-contrast rows, "
+                  f"{detail} rows with detail", flush=True)
 
         def switches():
-            badge("Rear", "MIC ON")
+            badge("Rear", "MIC ON", "initial", voice)
             previous = voice.samples
             action("SwitchCamera")
-            badge("Front", "MIC ON")
+            badge("Front", "MIC ON", "front", voice)
             assert voice.socket is mic and voice.samples > previous
             screen("front-live")
             print("PASS: Key Mapper flip, same video connection and active mic", flush=True)
@@ -273,7 +286,7 @@ def test(root):
             adb("shell","input","swipe","360","335","360","335","950")
             screen("flip-button")
             tap("Flip")
-            badge("Rear", "Mic off")
+            badge("Rear", "Mic off", "rear", voice)
             assert not voice.active and voice.socket is None
             screen("rear-live")
             print("PASS: touch flip with mic muted, decoded frames from both cameras", flush=True)
@@ -299,6 +312,37 @@ def test(root):
             check=True,
             timeout=14,
         )
+        # Compatibility mode should replace the entire stream, keeping mute
+        # until deliberately enabled. Exercise the setting on a square display.
+        tap("Camera menu")
+        tap("Webcam settings")
+        scroll = next(n for n in nodes() if n.get("class") == "android.widget.ScrollView"
+                      and n.get("scrollable") == "true")
+        x1, y1, x2, y2 = map(int, re.findall(r"\d+", scroll.get("bounds")))
+        x = str((x1+x2)//2)
+        adb("shell", "input", "swipe", x, str(y2-12), x, str(y1+12), "450")
+        time.sleep(.7)
+        screen("restart-option")
+        option = "Restart webcam on flip"
+        assert next(n for n in nodes() if n.get("text") == option).get("checked") == "false"
+        tap(option)
+        tap("Save")
+        action("SwitchCamera")
+        wait(lambda: receiver.voice is not None and receiver.voice is not voice, 24)
+        fresh = receiver.voice
+        badge("Front", "Mic off", "restart-front", fresh)
+        assert fresh.socket is None and not fresh.active
+        tap("Camera menu")
+        tap("Webcam settings")
+        tap("Use phone microphone")
+        tap("Save")
+        wait(lambda: fresh.active and fresh.samples > 4800)
+        tap("Flip")
+        wait(lambda: receiver.voice is not None and receiver.voice is not fresh, 24)
+        resumed = receiver.voice
+        badge("Rear", "MIC ON", "restart-rear", resumed)
+        assert resumed.active and resumed.samples > 4800 and mirror.voice is None
+        print("PASS: restart on flip with mute preserved and mic reconnect", flush=True)
         action("Webcam")
         wait(lambda: not receiver.live)
         print("PASS: Android MediaCodec -> TLS -> FFmpeg -> /dev/video42 -> frame readback")

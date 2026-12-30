@@ -238,6 +238,7 @@ final class Camera {
     switching = true;
     live.changingLens();
     reset(true);
+    if (link.prefs.getBoolean("restartOnFlip", false)) live = live.restart();
     ev = 0;
     zoom = 1;
     torch = false;
@@ -342,7 +343,7 @@ final class Camera {
             });
         recorder.prepare();
         extra = recorder.getSurface();
-      } else if (switching) {
+      } else if (switching && live.running()) {
         Size[] textures = map.getOutputSizes(SurfaceTexture.class);
         Size compatible = Arrays.asList(textures).contains(target) ? target : previewSize(textures, target);
         live.attach(compatible, rotation(), surface -> {
@@ -354,11 +355,17 @@ final class Camera {
         });
         return;
       } else {
-        live = new Live(link, () -> {
-          link.message("Encoder stopped");
-          close();
-          open();
-        });
+        if (!switching) {
+          live = new Live(link, () -> {
+            if (switching) {
+              retryLens();
+              return;
+            }
+            link.message("Encoder stopped");
+            close();
+            open();
+          });
+        }
         extra = live.prepare(target, rotation());
       }
       createSession(token, mode);
@@ -395,7 +402,7 @@ final class Camera {
                   recording = true;
                   started = SystemClock.elapsedRealtime();
                 }
-                if (live != null && !switching) live.start();
+                if (live != null) live.start();
                 ui.ready();
               } catch (Exception e) {
                 problem(e, mode);

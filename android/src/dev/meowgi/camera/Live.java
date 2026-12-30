@@ -14,13 +14,16 @@ final class Live {
   final Link link;
   final ArrayBlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(6);
   private MediaCodec codec;
+  // Only this encoder may publish. Retired callbacks can still arrive after close.
+  private volatile MediaCodec publishing;
+  private final Object packets = new Object();
   private Surface input;
-  private volatile boolean active, synced;
+  private volatile boolean active;
+  private boolean synced;
   private volatile Wire wire;
   private volatile Microphone voice;
   private final Link.Target destination;
   private volatile boolean wantsAudio;
-  private volatile byte[] config;
   volatile String status = "Starting";
   private int rotation;
   private Size encoded;
@@ -35,15 +38,26 @@ final class Live {
   private final Runnable failed;
 
   Live(Link app, Runnable onError) {
+    this(app, onError, app.primary);
+  }
+
+  private Live(Link app, Runnable onError, Link.Target pc) {
     link = app;
     failed = onError;
-    destination = app.primary;
+    destination = pc;
     wantsAudio = Microphone.enabled(app, destination);
   }
 
   Surface prepare(Size size, int angle) throws Exception {
     rotation = angle;
     encoded = size;
+    encoder = new HandlerThread("AVC drain");
+    encoder.start();
+    return createCodec();
+  }
+
+  private Surface createCodec() throws IOException {
+    Size size = encoded;
     MediaFormat fmt = MediaFormat.createVideoFormat("video/avc", size.getWidth(), size.getHeight());
     fmt.setInteger(
         MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
@@ -52,16 +66,17 @@ final class Live {
     fmt.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
     if (Build.VERSION.SDK_INT >= 29) fmt.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
     codec = MediaCodec.createEncoderByType("video/avc");
-    encoder = new HandlerThread("AVC drain");
-    encoder.start();
     codec.setCallback(
         new MediaCodec.Callback() {
+          // Parameter sets belong to one encoder only.
+          private byte[] config;
+
           @Override
           public void onInputBufferAvailable(MediaCodec c, int n) {}
 
           @Override
           public void onError(MediaCodec c, MediaCodec.CodecException ex) {
-            if (active) main.post(() -> { if (active) failed.run(); });
+            if (publishing == c) main.post(() -> { if (publishing == c) failed.run(); });
           }
 
           @Override
@@ -81,7 +96,7 @@ final class Live {
           @Override
           public void onOutputBufferAvailable(MediaCodec c, int n, MediaCodec.BufferInfo info) {
             try {
-              if (!active || info.size == 0) return;
+              if (publishing != c || info.size == 0) return;
               ByteBuffer b = c.getOutputBuffer(n);
               if (b == null) return;
               byte[] packet = new byte[info.size];
@@ -91,24 +106,25 @@ final class Live {
                 config = packet;
                 return;
               }
-              Runnable resumed = firstFrame;
-              if (resumed != null) {
-                firstFrame = null;
-                main.post(resumed);
+              boolean key = (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;
+              if (key && config != null) {
+                byte[] full = new byte[config.length + packet.length];
+                System.arraycopy(config, 0, full, 0, config.length);
+                System.arraycopy(packet, 0, full, config.length, packet.length);
+                packet = full;
               }
-              if (wire == null) return;
-              if ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0) {
-                if (config != null) {
-                  byte[] full = new byte[config.length + packet.length];
-                  System.arraycopy(config, 0, full, 0, config.length);
-                  System.arraycopy(packet, 0, full, config.length, packet.length);
-                  packet = full;
+              synchronized (packets) {
+                if (publishing != c) return;
+                if (key && firstFrame != null) {
+                  main.post(firstFrame);
+                  firstFrame = null;
                 }
-                synced = true;
-              }
-              if (synced && !queue.offer(packet)) {
-                synced = false;
-                queue.clear();
+                if (wire == null) return;
+                if (key) synced = true;
+                if (synced && !queue.offer(packet)) {
+                  synced = false;
+                  queue.clear();
+                }
               }
             } catch (IllegalStateException ignored) {
             } finally {
@@ -127,36 +143,51 @@ final class Live {
 
   void changingLens() {
     switching = true;
-    firstFrame = null;
-    queue.clear();
-    queue.offer(FILLER);
+    synchronized (packets) {
+      publishing = null;
+      firstFrame = null;
+      synced = false;
+      queue.clear();
+      queue.offer(FILLER);
+    }
   }
 
-  // Reuse the direct camera -> codec path when both lenses agree. Otherwise one GL
-  // pass preserves the original stream format without a CPU readback or a new socket.
+  // Compatibility mode is the same direct Camera2 path as ending and starting
+  // the webcam. Never redirect a live call to another paired computer.
+  Live restart() {
+    stop();
+    Live replacement = new Live(link, failed, destination);
+    replacement.switching = true;
+    replacement.wantsAudio = wantsAudio;
+    return replacement;
+  }
+
+  boolean running() {
+    return active;
+  }
+
+  // A codec input must have one producer for its lifetime. Replacing a Camera2
+  // producer with EGL on a running surface can corrupt the hardware buffer layout.
   void attach(Size size, int angle, Consumer<Surface> ready, Runnable fault) {
     int delta = (angle - rotation + 360) % 360;
     boolean direct = delta == 0 && size.equals(encoded);
-    if (render == null && direct) {
-      ready.accept(input);
-      return;
-    }
     if (render == null) {
       HandlerThread worker = new HandlerThread("Webcam lens");
       worker.start();
       render = new Handler(worker.getLooper());
     }
     render.post(() -> {
-      if (adapter != null) adapter.close();
-      adapter = null;
       if (!active) return;
       try {
+        releaseCodec();
+        if (!active) return;
+        Surface input = createCodec();
         if (!direct) adapter = new LensSurface();
         Surface target = direct ? input : adapter.connect(input, encoded, size, delta, render,
             () -> main.post(fault));
         main.post(() -> { if (active) ready.accept(target); });
-      } catch (RuntimeException e) {
-        android.util.Log.w("Meowgi", "Lens adapter failed", e);
+      } catch (IOException | RuntimeException e) {
+        android.util.Log.w("Meowgi", "Cannot start lens encoder", e);
         main.post(fault);
       }
     });
@@ -164,22 +195,35 @@ final class Live {
 
   void resumeLens(Runnable done) {
     firstFrame = done;
-    syncFrame();
   }
 
   void lensReady() {
     switching = false;
   }
 
-  private void syncFrame() {
-    Bundle b = new Bundle();
-    b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
-    codec.setParameters(b);
+  private void connected(Wire next) {
+    synchronized (packets) {
+      synced = false;
+      queue.clear();
+      wire = next;
+      MediaCodec current = publishing;
+      if (current == null) return;
+      Bundle b = new Bundle();
+      b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+      try {
+        current.setParameters(b);
+      } catch (IllegalStateException ignored) {
+        // The next periodic keyframe will start the decoder.
+      }
+    }
   }
 
   void start() {
-    active = true;
+    boolean reconnect = !active;
+    publishing = codec;
     codec.start();
+    if (!reconnect) return;
+    active = true;
     link.network.execute(
         () -> {
           while (active) {
@@ -190,12 +234,10 @@ final class Live {
               current = destination.peer.open("live", rotation);
               if (!active) break;
               link.sockets.add(current);
-              synced = false;
-              queue.clear();
-              wire = current;
-              syncFrame();
+              connected(current);
               while (active && link.primary == destination) {
                 byte[] data = queue.poll(switching ? 350 : 2400, TimeUnit.MILLISECONDS);
+                if (!active) break;
                 if (data == null && switching) data = FILLER;
                 if (data == null) throw new IOException("Waiting for frames");
                 ScheduledFuture<?> timeout =
@@ -257,24 +299,40 @@ final class Live {
     synchronized (this) { stopVoice(); }
     Wire w = wire;
     if (w != null) link.network.execute(w::close);
-    firstFrame = null;
-    if (render == null) releaseCodec();
-    else render.post(() -> {
-      if (adapter != null) adapter.close();
+    synchronized (packets) {
+      publishing = null;
+      firstFrame = null;
+      queue.clear();
+      queue.offer(FILLER);
+    }
+    if (render == null) {
       releaseCodec();
-      render.getLooper().quitSafely();
-    });
+      if (encoder != null) encoder.quitSafely();
+    } else {
+      render.post(() -> {
+        releaseCodec();
+        encoder.quitSafely();
+        render.getLooper().quitSafely();
+      });
+    }
   }
 
   private void releaseCodec() {
+    if (adapter != null) {
+      adapter.close();
+      adapter = null;
+    }
     if (codec != null) {
       try {
         codec.stop();
-      } catch (Exception ignored) {
+      } catch (IllegalStateException ignored) {
       }
       codec.release();
+      codec = null;
     }
-    if (input != null) input.release();
-    if (encoder != null) encoder.quitSafely();
+    if (input != null) {
+      input.release();
+      input = null;
+    }
   }
 }
