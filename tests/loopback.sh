@@ -8,10 +8,10 @@ sudo systemctl status --no-pager meowgi-webcam.service || sudo journalctl -u meo
 # Running the installed setup again must preserve an existing Meowgi camera.
 sudo /usr/lib/meowgi-camera/setup-camera
 sudo udevadm settle --timeout=30
-v4l2-ctl --list-devices
 test -c /dev/video42
 test "$(cat /sys/class/video4linux/video42/name)" = 'Meowgi Camera'
 # Hosted runners do not have an active desktop seat to issue the normal uaccess ACL.
 sudo setfacl -m u:"$USER":rw /dev/video42
 test -r /dev/video42 && test -w /dev/video42
+v4l2-ctl --device=/dev/video42 --info
 echo "MEOWGI_TEST_CAMERA=/dev/video42" >> "$GITHUB_ENV"

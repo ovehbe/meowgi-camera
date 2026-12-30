@@ -27,7 +27,7 @@ with socket.socket(socket.AF_UNIX) as conn:
         print(result['data'][0]['path'])
 ```
 
-Use the `phones` map in `meowgictl status` for paired phone IDs and names. The `connected` map contains live phone IDs and pending counts. Filter recent captures with `meowgictl recent --device DEVICE` or an optional `"device"` field on the JSON recent command.
+The status response includes `camera` (chosen path), `camera_status` (display string), `live` (device ID or empty) and `microphone` (true while receiving PCM). Use the `phones` map in `meowgictl status` for paired phone IDs and names. The `connected` map contains live phone IDs and pending counts. Filter recent captures with `meowgictl recent --device DEVICE` or an optional `"device"` field on the JSON recent command.
 
 ## Local panel integration
 
@@ -81,7 +81,13 @@ The receiver verifies byte count, file signature and SHA-256, sets capture mtime
 
 ### Live
 
-The `live` hello includes `rotation` of 0, 90, 180 or 270. One producer owns the selected V4L2 device at a time. After the positive handshake the byte stream is Annex B H.264. The Android encoder supplies initialization data at keyframes and discards excess frames on congestion until a new keyframe. Linux invokes FFmpeg with explicit arguments, software decoding, orientation correction and YUV420P output. Idle read timeout is five seconds. Streaming has no disk queue or microphone path.
+The `live` hello includes `rotation` of 0, 90, 180 or 270. One producer owns the selected V4L2 device at a time. After the positive handshake the byte stream is Annex B H.264. The Android encoder supplies initialization data at keyframes and discards excess frames on congestion until a new keyframe. Linux invokes FFmpeg with explicit arguments, software decoding, orientation correction and YUV420P output. Idle read timeout is four seconds. Streaming has no disk queue. On a named Meowgi device the receiver uses a persistent V4L2 writer to keep the same dimensions between live frames and standby.
+
+### Microphone in 0.4
+
+Successful video negotiation includes a fresh random 128-bit `stream` identifier as 32 hexadecimal characters. Older receivers omit this field, so the phone continues silently. Older phones ignore the new field. The primary phone can open an additional pinned TLS connection with the normal v1 credentials, `lane:"mic"` and the matching `stream`. The receiver checks the authenticated device ID and current video session, its own audio preference and exclusive ownership of the mic lane. It creates the audio source before returning `ok:true`. Only then does the foreground phone open AudioRecord.
+
+After acknowledgement the stream is raw signed little-endian mono PCM16 at 48000 Hz, 1920 bytes per 20 ms block. Video and audio use separate sockets and buffering. No media clock synchronization is negotiated. When the mic lane ends, the desktop sends local silence to the existing source. Ending the video invalidates the stream ID, disconnects any mic lane and removes the source. The microphone has a two-second read timeout. Network loss can trigger a fresh negotiation while the user keeps live mode enabled. There is no audio playback, file, retransmission queue or API to turn on a phone sensor remotely.
 
 ## Trust boundaries
 
