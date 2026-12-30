@@ -107,9 +107,10 @@ def test(root):
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
     receiver.standby()
-    latest = "dist/meowgi-camera-0.4.0.apk"
-    legacy = Path("build/legacy/dist/meowgi-camera-0.3.0.apk")
-    adb("install", "-g", str(legacy) if legacy.exists() else latest)
+    latest = "dist/meowgi-camera-0.4.1.apk"
+    legacy = Path("build/legacy/dist/meowgi-camera-0.4.0.apk")
+    adb("install", str(legacy) if legacy.exists() else latest)
+    adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
     adb("shell", "wm", "size", "640x960")
     adb("shell", "wm", "density", "320")
@@ -124,7 +125,7 @@ def test(root):
     adb("shell", "am", "force-stop", PACKAGE)
     if legacy.exists():
         assert "Success" in adb("install", "-r", latest)
-        print("Updated 0.3.0 with offline session item in place", flush=True)
+        print("Updated 0.4.0 with offline session item in place", flush=True)
     action("MainActivity")
     time.sleep(4)
     screen("portrait")
@@ -169,7 +170,9 @@ def test(root):
     assert mirror.store.items()[0]["id"] == receiver.store.items()[0]["id"]
     screen("paired")
     action("Record")
-    time.sleep(5)
+    time.sleep(2)
+    action("SwitchCamera")
+    time.sleep(2)
     screen("recording")
     assert any("REC " in n.get("text", "") for n in nodes())
     action("Record")
@@ -227,18 +230,57 @@ def test(root):
     overlays(False, False, False)
     print("PASS: separate cards, cancel, clean startup, long press and recording badge", flush=True)
     if os.getenv("MEOWGI_TEST_CAMERA"):
+        from browser import check_chrome
+        frames = []
+        output = receiver.camera.frame
+
+        def observe(frame):
+            output(frame)
+            frames.append(time.monotonic())
+
+        receiver.camera.frame = observe
         action("Webcam")
         wait(lambda: bool(receiver.live))
         time.sleep(3)
         screen("stream")
         wait(lambda: getattr(receiver.voice,"samples",0) > 4800)
         assert mirror.voice is None
-        badge = next(n.get("text","") for n in nodes() if "LIVE " in n.get("text",""))
-        assert "MIC ON" in badge, badge
-        tap(badge)
-        wait(lambda: not receiver.voice.active)
-        assert any("Mic off" in n.get("text","") for n in nodes())
-        print("PASS: microphone opt-in, PCM from Android to primary only, mute while live",flush=True)
+        voice = receiver.voice
+        mic = voice.socket
+        assert mic is not None
+
+        def badge(lens, sound):
+            def found():
+                return any("LIVE " in n.get("text","") and lens in n.get("text","")
+                           and sound in n.get("text","") for n in nodes())
+            wait(found, 18)
+            count = len(frames)
+            wait(lambda: len(frames) >= count + 3, 8)
+            assert receiver.voice is voice, "Video connection was replaced"
+
+        def switches():
+            badge("Rear", "MIC ON")
+            previous = voice.samples
+            action("SwitchCamera")
+            badge("Front", "MIC ON")
+            assert voice.socket is mic and voice.samples > previous
+            screen("front-live")
+            print("PASS: Key Mapper flip, same video connection and active mic", flush=True)
+            # Mute on the new camera and return via the touch button.
+            title = next(n.get("text", "") for n in nodes() if "LIVE " in n.get("text",""))
+            tap(title)
+            wait(lambda: not voice.active)
+            adb("shell","input","swipe","360","335","360","335","950")
+            screen("flip-button")
+            tap("Flip")
+            badge("Rear", "Mic off")
+            assert not voice.active and voice.socket is None
+            screen("rear-live")
+            print("PASS: touch flip with mic muted, decoded frames from both cameras", flush=True)
+
+        with tempfile.TemporaryDirectory() as profile:
+            check_chrome(Path(profile), switches)
+        print("PASS: Chrome kept both tracks open through two live camera switches",flush=True)
         subprocess.run(
             [
                 "ffmpeg",
@@ -289,6 +331,8 @@ if __name__ == "__main__":
                     "350",
                     "AndroidRuntime:E",
                     "Camera:W",
+                    "Meowgi:W",
+                    "CameraDevice:W",
                     "CameraDevice-JV-0:W",
                     "MediaRecorder:E",
                     "*:S",

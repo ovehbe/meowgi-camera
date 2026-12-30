@@ -18,7 +18,9 @@ final class Camera {
   private final CameraManager manager;
   private final Handler main = new Handler(Looper.getMainLooper());
   private CameraCharacteristics info;
-  private CameraDevice device;
+  private CameraDevice device, closing;
+  private int previousLens, transition;
+  private boolean switching;
   private CameraCaptureSession session;
   private ImageReader jpeg;
   private Surface preview, extra;
@@ -56,7 +58,7 @@ final class Camera {
   }
 
   boolean busy() {
-    return still != null || link.finalizing || changing;
+    return still != null || link.finalizing || changing || switching;
   }
 
   boolean video() {
@@ -76,7 +78,8 @@ final class Camera {
   }
 
   String mode() {
-    if (live != null) return "LIVE  ·  " + live.badge();
+    if (live != null)
+      return "LIVE  ·  " + (switching ? "" : front ? "Front  ·  " : "Rear  ·  ") + live.badge();
     if (recording) {
       long sec = (SystemClock.elapsedRealtime() - started) / 1000;
       return String.format(Locale.US, "REC   %02d:%02d", sec / 60, sec % 60);
@@ -133,7 +136,8 @@ final class Camera {
   }
 
   void open() {
-    if (opening || device != null || !ui.visible || !ui.texture.isAvailable() || !ui.allowed())
+    if (opening || device != null || closing != null
+        || !ui.visible || !ui.texture.isAvailable() || !ui.allowed())
       return;
     try {
       if (ids == null) {
@@ -169,12 +173,25 @@ final class Camera {
               }
               opening = false;
               device = d;
-              configure(0);
+              configure(switching ? 2 : 0);
+            }
+
+            @Override
+            public void onClosed(CameraDevice d) {
+              // Hardware may allow only one open lens at a time.
+              if (closing == d) {
+                closing = null;
+                open();
+              }
             }
 
             private void lost(CameraDevice d) {
               d.close();
               if (epoch != token) return;
+              if (switching) {
+                retryLens();
+                return;
+              }
               close();
               state = "Camera busy · retrying";
               main.postDelayed(Camera.this::open, 1800);
@@ -194,7 +211,64 @@ final class Camera {
     } catch (Exception e) {
       opening = false;
       state = "Camera unavailable";
-      link.message(Link.shortError(e));
+      if (switching) retryLens();
+      else link.message(Link.shortError(e));
+    }
+  }
+
+  private int nextLiveLens() {
+    int desired = front ? CameraCharacteristics.LENS_FACING_BACK
+                        : CameraCharacteristics.LENS_FACING_FRONT;
+    for (int i = 1; i < ids.length; ++i) {
+      int candidate = (index + i) % ids.length;
+      try {
+        Integer facing = manager.getCameraCharacteristics(ids[candidate])
+            .get(CameraCharacteristics.LENS_FACING);
+        if (facing != null && facing == desired) return candidate;
+      } catch (CameraAccessException | IllegalArgumentException ignored) {
+      }
+    }
+    return (index + 1) % ids.length;
+  }
+
+  private void switchTo(int lens) {
+    int step = ++transition;
+    ++epoch;
+    opening = false;
+    switching = true;
+    live.changingLens();
+    reset(true);
+    ev = 0;
+    zoom = 1;
+    torch = false;
+    index = lens;
+    closing = device;
+    device = null;
+    if (closing != null) {
+      closing.close();
+      main.postDelayed(() -> {
+        if (transition == step && closing != null) {
+          closing = null;
+          open();
+        }
+      }, 1250);
+    } else {
+      main.post(() -> { if (transition == step && switching) open(); });
+    }
+    main.postDelayed(() -> {
+      if (transition == step && switching) retryLens();
+    }, 5000);
+    ui.ready();
+  }
+
+  private void retryLens() {
+    if (index != previousLens) {
+      link.message("Camera unavailable · switching back");
+      switchTo(previousLens);
+    } else {
+      close();
+      link.message("Webcam stopped · camera unavailable");
+      main.postDelayed(this::open, 400);
     }
   }
 
@@ -217,14 +291,16 @@ final class Camera {
 
   private void configure(int mode) {
     if (device == null) return;
-    reset();
+    reset(mode == 2 && switching);
     final int token = ++configId;
     changing = true;
     state = mode == 0 ? "Starting preview" : "Starting video";
     try {
       StreamConfigurationMap map = info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-      Size[] photos = map.getOutputSizes(ImageFormat.JPEG);
-      photo = Collections.max(Arrays.asList(photos), Comparator.comparingLong(Camera::area));
+      if (mode == 0) {
+        Size[] photos = map.getOutputSizes(ImageFormat.JPEG);
+        photo = Collections.max(Arrays.asList(photos), Comparator.comparingLong(Camera::area));
+      }
       Size target = mode == 0 ? photo : movieSize(map, mode == 2);
       view = previewSize(map.getOutputSizes(SurfaceTexture.class), target);
       SurfaceTexture texture = ui.texture.getSurfaceTexture();
@@ -266,18 +342,33 @@ final class Camera {
             });
         recorder.prepare();
         extra = recorder.getSurface();
+      } else if (switching) {
+        Size[] textures = map.getOutputSizes(SurfaceTexture.class);
+        Size compatible = Arrays.asList(textures).contains(target) ? target : previewSize(textures, target);
+        live.attach(compatible, rotation(), surface -> {
+          if (token != configId || device == null) return;
+          extra = surface;
+          createSession(token, mode);
+        }, () -> {
+          if (token == configId) problem(new IOException("Cannot adapt this lens"), mode);
+        });
+        return;
       } else {
-        live =
-            new Live(
-                link,
-                () -> {
-                  if (token == configId) {
-                    link.message("Encoder stopped");
-                    configure(0);
-                  }
-                });
+        live = new Live(link, () -> {
+          link.message("Encoder stopped");
+          close();
+          open();
+        });
         extra = live.prepare(target, rotation());
       }
+      createSession(token, mode);
+    } catch (Exception e) {
+      problem(e, mode);
+    }
+  }
+
+  private void createSession(int token, int mode) {
+    try {
       device.createCaptureSession(
           Arrays.asList(preview, extra),
           new CameraCaptureSession.StateCallback() {
@@ -290,13 +381,21 @@ final class Camera {
               session = s;
               try {
                 changing = false;
+                if (switching) {
+                  live.resumeLens(() -> {
+                    if (token != configId || !switching) return;
+                    switching = false;
+                    live.lensReady();
+                    ui.ready();
+                  });
+                }
                 repeat();
                 if (recorder != null) {
                   recorder.start();
                   recording = true;
                   started = SystemClock.elapsedRealtime();
                 }
-                if (live != null) live.start();
+                if (live != null && !switching) live.start();
                 ui.ready();
               } catch (Exception e) {
                 problem(e, mode);
@@ -317,6 +416,10 @@ final class Camera {
 
   private void problem(Exception e, int mode) {
     Log.w("Camera", "Configuration failed", e);
+    if (switching) {
+      retryLens();
+      return;
+    }
     link.message(Link.shortError(e));
     if (mode != 0) configure(0);
     else {
@@ -326,6 +429,10 @@ final class Camera {
   }
 
   private void reset() {
+    reset(false);
+  }
+
+  private void reset(boolean keepStream) {
     ++configId;
     if (session != null) {
       try {
@@ -357,7 +464,7 @@ final class Camera {
       link.abort(movie);
       movie = null;
     }
-    if (live != null) {
+    if (!keepStream && live != null) {
       live.stop();
       live = null;
     }
@@ -379,6 +486,9 @@ final class Camera {
   }
 
   void close() {
+    ++transition;
+    switching = false;
+    closing = null;
     ++epoch;
     opening = false;
     reset();
@@ -445,6 +555,13 @@ final class Camera {
   }
 
   void action(String name) {
+    if (switching) {
+      if ("Webcam".equals(name)) {
+        close();
+        open();
+      }
+      return;
+    }
     if (busy()) {
       link.message("Finishing capture");
       return;
@@ -470,12 +587,17 @@ final class Camera {
           configure(video() || streaming() ? 0 : rec ? 1 : 2);
           return;
         case "SwitchCamera":
-          if (video() || streaming()) {
+          if (video()) {
             link.message("Stop video first");
             return;
           }
           if (ids.length < 2) {
             link.message("Only one camera");
+            return;
+          }
+          if (streaming()) {
+            previousLens = index;
+            switchTo(nextLiveLens());
             return;
           }
           close();

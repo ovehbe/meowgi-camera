@@ -42,6 +42,20 @@ PAGE = b"""<!doctype html><video muted playsinline></video><script>
     const video = document.querySelector('video');
     video.srcObject=stream;
     await video.play();
+    if (location.hash === '#flip') {
+      const tracks = stream.getTracks();
+      const start = video.currentTime;
+      await fetch('/switch', {method:'POST'});
+      const after = video.currentTime;
+      for(let i=0;i<70 && video.currentTime<=after;i++)
+        await new Promise(r=>setTimeout(r,100));
+      await done({tracks:tracks.map(t=>t.label),width:video.videoWidth,height:video.videoHeight,
+                  seconds:video.currentTime,advanced:after>start && video.currentTime>after,
+                  retained:tracks.length===2 && tracks.every(t=>t.readyState==='live'
+                     && stream.getTrackById(t.id)===t)});
+      stream.getTracks().forEach(t=>t.stop());
+      return;
+    }
     const ctx = new AudioContext();
     await ctx.resume();
     const input=ctx.createMediaStreamSource(stream), meter=ctx.createAnalyser();
@@ -64,7 +78,8 @@ PAGE = b"""<!doctype html><video muted playsinline></video><script>
 </script>"""
 
 
-def check_chrome(profile):
+def check_chrome(profile, switch=None):
+    finished = threading.Event()
     results = queue.Queue()
 
     class Page(http.server.BaseHTTPRequestHandler):
@@ -75,6 +90,12 @@ def check_chrome(profile):
             self.wfile.write(PAGE)
 
         def do_POST(self):
+            if self.path == "/switch":
+                results.put("switch")
+                finished.wait(80)
+                self.send_response(204)
+                self.end_headers()
+                return
             size = int(self.headers["Content-Length"])
             results.put(json.loads(self.rfile.read(min(size, 8192))))
             self.send_response(204)
@@ -88,17 +109,27 @@ def check_chrome(profile):
             chrome, "--headless=new", "--use-fake-ui-for-media-stream", "--no-first-run",
             "--disable-background-networking", "--disable-gpu", "--disable-dev-shm-usage",
             "--autoplay-policy=no-user-gesture-required", "--user-data-dir=" + str(profile),
-            "http://127.0.0.1:%d/" % server.server_port,
+            "http://127.0.0.1:%d/" % server.server_port + ("#flip" if switch else ""),
         ], stderr=log) as browser:
             try:
                 result = results.get(timeout=30)
+                if switch:
+                    assert result == "switch", result
+                    switch()
+                    finished.set()
+                    result = results.get(timeout=20)
                 print("Chrome", result, flush=True)
                 assert result.get("width") == 1280 and result.get("height") == 720
-                assert result["seconds"] > 0 and result["level"] > 0.02
+                assert result["seconds"] > 0
+                if switch:
+                    assert result["retained"] and result["advanced"]
+                else:
+                    assert result["level"] > 0.02
             except Exception:
                 print(Path("build/chrome.log").read_text()[-2000:])
                 raise
             finally:
+                finished.set()
                 browser.terminate()
                 server.shutdown()
 

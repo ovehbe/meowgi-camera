@@ -182,6 +182,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     LinearLayout bottom = line(false);
     bottom.setPadding(0, dp(7), 0, 0);
     record = key("Video", "Record", 13, false);
+    record.setOnClickListener(v -> action(camera.streaming() ? "SwitchCamera" : "Record"));
     shutter = key("Paste", "CapturePaste", 16, true);
     shutter.setOnClickListener(
         v -> action(camera.streaming() ? "Webcam" : camera.video() ? "Record" : "CapturePaste"));
@@ -315,7 +316,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             : camera.video()
                 ? "Stop"
                 : q.active() ? "Capture" : link.connected() ? "Paste" : "Save");
-    display(record, camera.video() ? "Stop" : "Video");
+    display(record, camera.streaming() ? "Flip" : camera.video() ? "Stop" : "Video");
     color(record, camera.video() ? RED : foreground);
 
     String info =

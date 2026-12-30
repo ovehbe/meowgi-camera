@@ -9,6 +9,7 @@ fi
 echo '3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed  build/json.jar' | sha256sum -c -
 export CP="$PWD/build/json.jar:$PWD/build/jvm"
 java -m jdk.compiler/com.sun.tools.javac.Main -cp "$CP" -d build/jvm \
-    tests/SimPhone.java android/src/dev/meowgi/camera/{Wire,Spool}.java
+    tests/SimPhone.java tests/LensTest.java android/src/dev/meowgi/camera/{Wire,Spool,LensGeometry}.java
+java -cp "$CP" dev.meowgi.camera.LensTest
 /usr/bin/python3 -m unittest discover -v tests
 /usr/bin/python3 tests/simulation.py

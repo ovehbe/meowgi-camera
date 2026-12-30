@@ -23,7 +23,7 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           mkdir -p build/legacy
-          git archive 2b88a6d8b32feeaa1a508fe91ec042fc2cc20a00 android | tar -x -C build/legacy
+          git archive cf949effe62a4ff77215cb4085bc659326ee8d3b android | tar -x -C build/legacy
           build/legacy/android/build.sh
           android/build.sh
           linux/build.sh
