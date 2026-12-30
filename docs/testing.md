@@ -2,11 +2,22 @@
 
 ## Automated checks
 
-- Both release packages were built locally twice with the same tools and signing key. The two APKs matched byte for byte, as did the Debian packages. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 21 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
+- All three 0.3.0 release packages were built twice locally with the same tools. Each pair matched byte for byte. The private preview APK uses the same certificate as 0.2.0. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 21 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
 - The Ubuntu 24.04 job installed the .deb with apt, launched the installed per-user background process under Xvfb, checked the socket permissions and CLI queries, then opened the running window with a second invocation.
 - The receiver tests cover one-use pairing, failed credentials, device revocation, disconnect and resume, duplicate receipts, conflicting IDs, integrity failures, unsafe paths, stale clipboard requests, out-of-order session entries, index restart, video/photo concurrency, unavailable video nodes and encrypted H.264 decoding with rotation.
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
-- An independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
+- An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
+
+### 0.3.0
+
+The [0.3.0 source run](https://github.com/ovehbe/meowgi-camera/actions/runs/52855655306) passed on Ubuntu 24.04 and an Android 12 emulator. The release receiver matches the CI package byte for byte. The native add-on was compiled and tested on both build hosts with the elementary OS 8.0.4 SDK. Its binary differs between toolchains. CI used a temporary signing key for both Android versions.
+
+- The packaged receiver registered with a test status area on a private session bus. Closing and restoring the window, opening Preferences, cancelling edits and disabling and re-enabling startup passed. The tests also checked preserving external login settings, the minimize request without a tray and opting out of background reception.
+- A loader using the actual Wingpanel 8 library ran the native module. It checked the session icon, connection label, five menu actions, opening the hidden receiver, hiding the icon on receiver exit and suppressing the generic indicator while the native one was active. The module declined to load on the login screen.
+- The emulator upgraded over 0.2.0 with a queued session photo. It toggled the two cards separately, cancelled an edit and relaunched at 720 × 720 with all three settings off. Long-press restored and hid the controls. REC and LIVE stayed visible with the zoom card disabled.
+- The emulator paired with two independent receivers on the same test host. Both got new photos and video. The mirror received no history. Gallery originals matched the primary receiver after restart. The X11 paste and focus guard, Wayland clipboard and V4L2 frame readback were tested separately.
+
+The panel test used a loader and virtual display. A complete elementary OS login, the Q25 and F22 Pro cameras and physical Key Mapper buttons still need hands-on testing.
 
 ### 0.2.0
 
@@ -41,5 +52,6 @@ A local warm-connection run with a synthetic 5,338,156-byte JPEG measured **468,
 5. Disconnect Wi-Fi during a large MP4. Reconnect and take another single shot. Inspect the final video with `ffprobe`, confirm it plays, check that there is only one copy and verify the concurrent photo arrived promptly.
 6. Enable the virtual device and start live mode with the phone horizontal. Check the ordinary browser camera chooser and OBS, latency, rotation, reconnect and stop. Repeat in portrait. Confirm there is no microphone feed.
 7. Take ten warm Copy shots with the phone stationary. Record the displayed millisecond receipts, plus a few slow autofocus shots separately. The one-second goal should be evaluated on that hardware and LAN.
-8. Test login auto-start and your panel indicator after reboot. Check that Quit stops the receiver. Revoke trust and verify the phone cannot transfer again until re-paired.
+8. On elementary OS 8 install the receiver and the Wingpanel package. Log out and back in. Confirm there is one icon. Press ×, send a picture, then reopen the window from the panel. Disable startup and sign in again to check that the receiver stays off. Re-enable it if desired. Check that Quit stops the receiver. Revoke trust and verify the phone cannot transfer again until re-paired.
 9. Pair both phones to the same desktop. Add a second PC on one phone, disconnect it and capture a photo and a video. Look for both originals in Gallery and on the first PC. Reconnect the second PC and check that each file arrives once and its clipboard stays untouched.
+10. On Android, switch off all three Viewfinder settings, save and reopen. Check that the picture is clear at idle. Hold to restore the buttons, then check focus, capture, REC and LIVE. Turn on each card separately.
