@@ -1,2 +1,124 @@
-# meowgi-camera
-Handheld Android camera for Linux. Direct encrypted LAN capture, offline sessions, clipboard delivery and a virtual webcam.
+# Meowgi Camera
+
+Use an Android phone as a pocket camera for a Linux desktop. Press a mapped key to send an original JPEG to the focused chat, gather photos and video into a folder, or turn the phone into a silent webcam.
+
+**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.1.0)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
+
+Android 8 or later, developed for the small portrait screen of the Qin F22 Pro. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
+
+## First five minutes
+
+1. Sign into the GitHub account with access to this repository. Download the APK, Debian package and `SHA256SUMS` from the release. In the folder with all three, run the commands below. The package uses Ubuntu repositories to install dependencies.
+2. Launch **Meowgi Camera** from Applications. Select **Pair phone**. Keep the ID and eight-digit code visible.
+3. On Android, allow the downloaded APK to install from your chosen file manager or browser. Open it and allow Camera. **Pair Linux** searches Wi-Fi. If necessary, type the computer's IPv4 address. Choose **Check ID**.
+4. Compare **all five groups** of the computer ID on both screens. Only enter the one-use code if the IDs match. The code lasts two minutes, with five attempts. The phone remembers the address and certificate. A green **Online** badge means the control link is ready.
+5. Put the cursor in an image-capable editor on the PC. Tap **Copy** on the phone, then paste manually as a first test. Try **Paste** on X11. You can keep the Linux window closed.
+
+```sh
+sha256sum -c SHA256SUMS
+sudo apt install ./meowgi-camera_0.1.0-1_all.deb
+meowgi-camera
+```
+
+Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the capture root, paste permission, paste chord and virtual camera device. New sessions use the new root. Existing sessions keep their original directory.
+
+## Key Mapper
+
+Open the camera once, grant permission and keep the viewfinder visible. In [Key Mapper](https://keymapperorg.github.io/KeyMapper/) record a trigger, add an action that launches an **Activity**, choose Meowgi Camera and select the corresponding **Meowgi · …** entry. For a field expecting a class name, expand the leading dot with the package name. For example, `dev.meowgi.camera/.CapturePaste` means package `dev.meowgi.camera` and class `dev.meowgi.camera.CapturePaste`.
+
+If an Activity picker omits aliases, use an explicit **start activity** intent with that component and action `dev.meowgi.camera.CapturePaste`, substituting the action name in the last segment. The camera also publishes four launcher shortcuts where supported. Use **••• → Pin an action to home screen** for any of the 21 actions. Shortcut support depends on the launcher.
+
+Use the camera-in-foreground constraint in Key Mapper, suppress the original button event there if it also navigates the UI, and disable key repeat for toggles. Leave Back and Power alone. These are suggestions. The app receives no physical key events on your behalf.
+
+| Suggested button | Action | Exact component |
+|---|---|---|
+| D-pad center | Capture & paste | `dev.meowgi.camera/.CapturePaste` |
+| D-pad up | Zoom in | `dev.meowgi.camera/.ZoomIn` |
+| D-pad down | Zoom out | `dev.meowgi.camera/.ZoomOut` |
+| D-pad left | Exposure down | `dev.meowgi.camera/.Darker` |
+| D-pad right | Exposure up | `dev.meowgi.camera/.Brighter` |
+| 1 | Capture & copy | `dev.meowgi.camera/.CaptureCopy` |
+| 2 | Refocus | `dev.meowgi.camera/.Focus` |
+| 3 | Capture & save | `dev.meowgi.camera/.CaptureSave` |
+| 4 | Toggle torch | `dev.meowgi.camera/.Torch` |
+| 5 | Start / stop recording | `dev.meowgi.camera/.Record` |
+| 6 | Start / stop webcam | `dev.meowgi.camera/.Webcam` |
+| 7 | Document mode | `dev.meowgi.camera/.Document` |
+| 8 | Start / end session | `dev.meowgi.camera/.Session` |
+| 9 | Send session | `dev.meowgi.camera/.SendSession` |
+| * | Switch camera | `dev.meowgi.camera/.SwitchCamera` |
+| 0 | Copy session | `dev.meowgi.camera/.CopySession` |
+| # | Paste session | `dev.meowgi.camera/.PasteSession` |
+| Long 0 | Show transfers | `dev.meowgi.camera/.Queue` |
+| Long 2 | Reset lens settings | `dev.meowgi.camera/.Reset` |
+| Long 9 | Pair / connection | `dev.meowgi.camera/.Connect` |
+| Long center | Two-second shutter | `dev.meowgi.camera/.Timer` |
+
+All entries are exported Activity aliases of one no-display dispatcher. The labels and aliases come from [actions.tsv](android/actions.tsv), which is compiled into the manifest. The suggested button column is documentation only. Keep these actions enabled only on an unlocked, dedicated phone with trusted apps. Like other exported Android shortcuts, a different installed app could invoke one while the viewfinder is open. With the camera closed a shortcut opens the viewfinder first. Press again when ready. App pinning, launcher restrictions and Key Mapper's permission to start activities vary by ROM.
+
+## Taking photos and video
+
+- Tap the viewfinder to refocus at the center. Continuous autofocus runs where supported. **Light** toggles the torch. **− / +** change zoom in 0.5× steps. Exposure uses the camera's compensation steps. Use **•••** for all controls without mapping a key.
+- For a board or label, start at 1×. Move back slightly if the print looks soft. Document mode adds framing guides and asks for high-quality sharpening where available. It keeps the original frame and requests JPEG quality 100. Ordinary photos request 98. The app chooses the largest advertised standard Camera2 JPEG size. The phone's camera software controls the actual encoding.
+- The mint shutter requests paste while online. Hold it for save only. **Copy** requests a real clipboard image. JPEG bytes on disk stay unchanged, including EXIF. The clipboard image is decoded with orientation applied. On a metered or slow link, the original can arrive after the four-second clipboard window closes.
+- **Video** starts and stops silent H.264 MP4 recording. **Webcam** switches to a separate live mode. Finish one mode before using another. Hold the phone in the desired orientation before starting either. Leaving the viewfinder stops the stream and attempts to finalize recording. The app never requests the microphone.
+- A white blink marks capture. When connected, the time reported next to a copy or paste result runs from creating the shutter request to receiving the desktop receipt. It includes camera, storage, transfer and clipboard processing. A paste result means the shortcut was issued. Only the receiving app knows whether it accepted the attachment.
+
+## Sessions and offline capture
+
+Press **8**, take photos using any capture action, optionally press **5** to start and stop video, then **8** to end. While a session is active, all photo buttons send originals without changing the clipboard. The desktop groups by a persistent session ID and numbers by capture order, even when a video uploads last.
+
+```text
+~/Pictures/Meowgi Camera/2026-12-30_14-32-08/
+    001.jpg
+    002.mp4
+    003.jpg
+```
+
+**9** wakes delivery. Transfers already happen automatically. **0** copies the files in the current or most recently finished session. **#** requests paste of those files. Wait for the queue to drain before either batch action. An incomplete batch never triggers a deferred paste. For older groups use the desktop session selector.
+
+The phone keeps original bytes in private storage until Linux confirms the capture ID and SHA-256. The queue and current session survive ordinary process death. HTTP, a Proxmox service and a cloud account play no part in delivery. Keep the camera open for fastest reconnection. A persisted Android job retries while the UI is closed when scheduling, battery settings and network availability permit. Force-stop suspends Android jobs until the app is opened again. A powered-off or locked-after-reboot device may need unlocking.
+
+**Outbox → Retry** reconnects immediately. **Export** copies recoverable pending bytes to a directory you select without removing them from the queue. An interruption during recording can leave an unfinished MP4 that will not play. Completed items have separate metadata and will retry automatically. Check free storage before long sessions. Uninstalling or clearing phone data removes unsent files. If changing computers, pending items will be sent to the newly paired one. Finish or export them first.
+
+## On Linux
+
+The receiver starts at graphical login using XDG Autostart and runs under your own account. Closing the window leaves it active. The indicator offers open, copy latest, folder and quit when your panel supports Ayatana AppIndicator. On elementary desktops without an indicator host, relaunch from Applications or use `meowgictl show`. Use the gear menu to quit fully.
+
+- **Recent captures** lists the newest 120 items. Choose any session for the whole group in order. **Preview** shows a larger selected photo, or the first item when none is selected. Double-click to open in your usual viewer. Use **Folder** to browse the originals.
+- **Copy** puts one JPEG on the image clipboard. **Copy files** and multi-select use `text/uri-list`. For chat tools that ignore file lists, drag the selection into the composer or use **Share → Create ZIP**. **Draft email** opens the system mail composer. Nothing is automatically emailed.
+- **X11** sends the selected paste chord only for a fresh explicit request when the input window, top-level window and title match the initial check and modifier keys are clear. A changed target falls back to copy. The check cannot distinguish all text fields or tab changes inside a window. Disable automatic paste for sensitive applications.
+- **Wayland** deliberately leaves paste to you. The companion uses `wl-copy`. If the compositor refuses background clipboard ownership, open Meowgi and use Copy or drag the file. No emulated keyboard devices, accessibility service or elevated desktop process is involved.
+
+## Webcam
+
+This feature is optional. On a machine without an existing loopback setup, install matching headers and the loopback module once, then create a camera for the current boot. The desktop process itself stays unprivileged.
+
+```sh
+sudo apt install linux-headers-$(uname -r) v4l2loopback-dkms v4l-utils
+sudo modprobe v4l2loopback video_nr=42 card_label="Meowgi Camera" exclusive_caps=1
+v4l2-ctl --list-devices
+```
+
+If Secure Boot prompts you to enroll a Machine Owner Key during installation, finish that enrollment in the firmware screen at reboot, then retry the module command. Check `mokutil --sb-state` and `dkms status` if the kernel rejects it. Leave Secure Boot enabled. If another loopback module is already loaded, select an available loopback node in Preferences. Avoid unloading a device used by OBS. Check `ls -l /dev/video42` and your session's camera permissions. Never run the companion as root.
+
+For optional persistence on a system with no conflicting module configuration, use `v4l2loopback` as a line in `/etc/modules-load.d/meowgi.conf` and `options v4l2loopback video_nr=42 card_label="Meowgi Camera" exclusive_caps=1` in `/etc/modprobe.d/meowgi.conf`. Check for conflicts before creating either file.
+
+Press **6** after pairing. Wait for **On air** before opening the browser, OBS or meeting app's camera list. With exclusive caps the device advertises capture once its producer is running. Select **Meowgi Camera**. Stop with **6** or the mint button. Orientation is sampled at stream start. Choose the 720p or smaller 480p profile from **•••** and restart streaming to apply. The phone requests AVC over a dedicated TLS connection at 30 fps, with a one-second keyframe interval and 3.5 or 1.8 Mbit/s target. Actual dimensions and rate depend on the hardware. A blocked encoder or unavailable camera node can prevent success even if the socket connects. Check the desktop status and `v4l2-ctl -d /dev/video42 --all`.
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| PC is missing | Use the IPv4 address shown in Pair phone. Avoid guest Wi-Fi isolation. Avahi discovery uses mDNS. Restrict inbound TCP 47437 to your trusted LAN or phone in your existing firewall. Do not forward the port to the Internet. |
+| ID mismatch | Cancel. Check that it is the intended PC. After an OS reinstall or address change, forget the old peer and pair again. |
+| Upload stalls | Start the receiver, check free space and write permission, then use Outbox → Retry. Keep the camera foregrounded for the test. Avoid moving a session folder during transfer. |
+| Paste did nothing | Check `echo "$XDG_SESSION_TYPE"`, the paste switch, target focus and the destination's image support. Try normal Ctrl+V or file drag. Never assume multiple attachments work through paste. |
+| Webcam missing | Start the producer before the consumer. Check the chosen device, kernel module and permissions, then try the lower-resolution profile. |
+| Camera unavailable | Allow Camera in Android Settings, close other camera apps and tap the viewfinder. Check the hardware test list in [testing](docs/testing.md). |
+
+## Development and removal
+
+See [build and signing](docs/build.md), [transport, local API and CLI](docs/protocol.md), [verification](docs/testing.md) and [MIT license](LICENSE).
+
+To remove Linux, quit the receiver, then run `sudo apt purge meowgi-camera`. This removes the package and autostart entry. Your photos, desktop index, private identity and trust settings under `${XDG_STATE_HOME:-~/.local/state}/meowgi-camera` remain yours. Remove any optional module configuration you added only if it is no longer needed. To revoke a phone, open Preferences, select its Forget checkbox, then Save.

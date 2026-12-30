@@ -65,6 +65,7 @@ def test(root):
     receiver = Receiver(root/'state', FakeDesktop(), root/'media')
     receiver.start()
     adb('install','-g',str(next(Path('dist').glob('*.apk'))))
+    adb('shell','settings','put','secure','show_ime_with_hard_keyboard','0')
     adb('shell','wm','size','640x960')
     adb('shell','wm','density','320')
     action('MainActivity')
@@ -84,14 +85,16 @@ def test(root):
     tap('Pair Linux')
     tap('android.widget.EditText')
     adb('shell','input','text','10.0.2.2')
-    adb('shell','input','keyevent','KEYCODE_BACK')
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        adb('shell','input','keyevent','KEYCODE_BACK')
     tap('Check ID')
     time.sleep(2)
     # The test must verify the ID shown to a real user before sending the PIN.
     assert any(receiver.pin[:20] in n.get('text','').replace(' ','').lower() for n in nodes())
     tap('android.widget.EditText')
     adb('shell','input','text',code)
-    adb('shell','input','keyevent','KEYCODE_BACK')
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        adb('shell','input','keyevent','KEYCODE_BACK')
     tap('Pair')
     wait(lambda: len(receiver.store.items())>=2,35)
     group=receiver.store.groups()[0]
@@ -126,6 +129,7 @@ if __name__=='__main__':
             test(Path(d))
         except Exception:
             screen('failure')
+            print('Screen labels:',[n.get('text') for n in nodes() if n.get('class')!='android.widget.EditText' and n.get('text')])
             print('Stored count:',len(receiver.store.items()), 'Connected:', bool(receiver.online))
             print(adb('logcat','-d','-t','350','AndroidRuntime:E','Camera:W','CameraDevice-JV-0:W','MediaRecorder:E','*:S')[-4000:])
             raise

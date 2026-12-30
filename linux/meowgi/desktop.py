@@ -51,7 +51,11 @@ class Clipboard:
 
         def paste():
             try:
-                if (time.monotonic() - started < 4 and focus == self.focus() and
+                pointer=Gdk.Display.get_default().get_default_seat().get_pointer()
+                mask=Gdk.get_default_root_window().get_device_position(pointer)[-1]
+                held=(Gdk.ModifierType.SHIFT_MASK|Gdk.ModifierType.CONTROL_MASK|
+                      Gdk.ModifierType.MOD1_MASK|Gdk.ModifierType.MOD4_MASK|Gdk.ModifierType.BUTTON1_MASK)
+                if (not mask & held and time.monotonic() - started < 4 and focus == self.focus() and
                         self.generation == mark[0] and not self.wayland):
                     xdo('key', '--delay', '9', shortcut)
                     result[0] = 'Paste requested'

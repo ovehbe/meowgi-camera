@@ -10,8 +10,11 @@ if ! test -s "$ANDROID_AVD_HOME/handheld.ini"; then
     test -s "$ANDROID_AVD_HOME/handheld.avd/config.ini"
     printf 'avd.ini.encoding=UTF-8\npath=%s/handheld.avd\ntarget=android-31\n' "$ANDROID_AVD_HOME" >"$ANDROID_AVD_HOME/handheld.ini"
 fi
+config="$ANDROID_AVD_HOME/handheld.avd/config.ini"
+sed -i -E '/^(disk.dataPartition.size|hw.keyboard|hw.lcd.width|hw.lcd.height|hw.lcd.density|hw.sdCard)\s*=/d' "$config"
+printf 'disk.dataPartition.size=2048M\nhw.keyboard=yes\nhw.lcd.width=640\nhw.lcd.height=960\nhw.lcd.density=320\nhw.sdCard=no\n' >> "$config"
 emulator -list-avds
-emulator -avd handheld -no-window -no-boot-anim -no-snapshot -no-audio -camera-back emulated -camera-front emulated -gpu swiftshader -cores 2 >build/emulator.log 2>&1 &
+emulator -avd handheld -partition-size 2048 -no-metrics -no-window -no-boot-anim -no-snapshot -no-audio -camera-back emulated -camera-front emulated -gpu swiftshader -cores 2 >build/emulator.log 2>&1 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 deadline=$((SECONDS+210))

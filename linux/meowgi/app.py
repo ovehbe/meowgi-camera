@@ -95,11 +95,16 @@ class Window:
         body.add(status)
         row = box()
         self.filter = Gtk.ComboBoxText()
+        self.filter.set_size_request(190,-1)
         self.filter.append('all', 'Recent captures')
         self.filter.set_active(0)
         self.filter.connect('changed', lambda *_: self.refresh())
         row.pack_start(self.filter, False, False, 0)
         row.pack_start(button('Select all', lambda: self.grid.select_all()), False, False, 0)
+        self.preview_btn = Gtk.ToggleButton(label='Preview')
+        self.preview_btn.set_active(receiver.cfg.get('preview', False))
+        self.preview_btn.connect('toggled',self.preview_changed)
+        row.pack_start(self.preview_btn,False,False,0)
         self.count = label('', 'dim-label')
         row.pack_end(self.count, False, False, 0)
         body.add(row)
@@ -107,11 +112,15 @@ class Window:
         self.grid = Gtk.IconView.new_with_model(self.model)
         self.grid.set_pixbuf_column(0)
         self.grid.set_text_column(1)
+        for cell in self.grid.get_cells():
+            if isinstance(cell,Gtk.CellRendererText):
+                cell.set_property('size-points',10.0)
         self.grid.set_tooltip_column(3)
         self.grid.set_selection_mode(Gtk.SelectionMode.MULTIPLE)
-        self.grid.set_item_width(150)
+        self.grid.set_item_width(100)
         self.grid.set_item_padding(6)
         self.grid.set_row_spacing(3)
+        self.grid.set_spacing(5)
         self.grid.set_column_spacing(6)
         self.grid.connect('item-activated', lambda g, p: self.open(Path(self.model[p][2])))
         self.grid.enable_model_drag_source(Gdk.ModifierType.BUTTON1_MASK,
@@ -122,7 +131,21 @@ class Window:
         sc.add(self.grid)
         self.stack = Gtk.Stack()
         self.stack.set_name('stage')
-        self.stack.add_named(sc, 'gallery')
+        gallery = box(False,14)
+        gallery.pack_start(sc,True,True,0)
+        self.preview = box(True,8)
+        self.preview.set_size_request(255,-1)
+        self.preview.set_no_show_all(True)
+        self.preview_image = Gtk.Image()
+        self.preview.pack_start(self.preview_image,True,True,0)
+        self.preview_name = label('', 'sub',True)
+        self.preview_name.set_max_width_chars(28)
+        self.preview_name.set_ellipsize(2)
+        self.preview.add(self.preview_name)
+        self.preview.add(button('Open original',self.open_preview))
+        self.preview_key = None
+        gallery.pack_end(self.preview,False,False,0)
+        self.stack.add_named(gallery,'gallery')
         empty = box(True, 9)
         empty.set_valign(Gtk.Align.CENTER)
         empty.add(Gtk.Image.new_from_icon_name('camera-photo-symbolic', Gtk.IconSize.DIALOG))
@@ -179,6 +202,7 @@ class Window:
 
     def show(self):
         self.win.show_all()
+        self.set_preview()
         self.tick()
         self.win.present()
         return False
@@ -188,7 +212,7 @@ class Window:
         connected = dict(r.online.copy().values())
         title = ('Webcam active' if r.live else (', '.join(r.cfg['devices'].get(d, {}).get('name', 'Phone')
                   for d in connected) + ' connected') if connected else 'Waiting for your phone')
-        self.title.set_text(title)
+        self.title.set_text(title[:66])
         self.title.get_style_context().add_class('connected') if connected else self.title.get_style_context().remove_class('connected')
         progress = '   ·   '.join(f'{n}   {int(a*100/b)}%' for n, a, b in r.store.progress.copy().values())
         self.detail.set_text(progress or (f'{sum(connected.values())} queued   ·   Encrypted LAN' if connected
@@ -222,6 +246,7 @@ class Window:
         self.serial += 1
         generation = self.serial
         self.model.clear()
+        self.preview_key=None
         self.stack.set_visible_child_name('gallery' if rows else 'empty')
         def load():
             for row in rows:
@@ -253,7 +278,50 @@ class Window:
     def selected(self):
         return [Path(self.model[p][2]) for p in sorted(self.grid.get_selected_items(), key=lambda x: x.get_indices()[0])]
 
+    def preview_changed(self, *_):
+        self.r.cfg['preview']=self.preview_btn.get_active()
+        self.r.save()
+        self.set_preview()
+
+    def set_preview(self):
+        self.preview_key=None
+        if self.preview_btn.get_active():
+            for child in self.preview.get_children():
+                child.show_all()
+            self.preview.show()
+            self.update_preview()
+        else:
+            self.preview.hide()
+
+    def open_preview(self):
+        if self.preview_key:
+            self.open(self.preview_key)
+
+    def update_preview(self):
+        if not self.preview_btn.get_active() or not len(self.model):
+            return
+        selected=self.selected()
+        path=selected[0] if selected else Path(self.model[0][2])
+        if self.preview_key==path:
+            return
+        self.preview_key=path
+        self.preview_name.set_text(path.name)
+        if path.suffix=='.mp4':
+            self.preview_image.set_from_icon_name('media-playback-start-symbolic',Gtk.IconSize.DIALOG)
+            return
+        def display(pix):
+            if self.preview_key==path:
+                self.preview_image.set_from_pixbuf(pix)
+        def read():
+            try:
+                pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path),248,248,True).apply_embedded_orientation()
+            except GLib.Error:
+                pix=None
+            GLib.idle_add(display,pix)
+        threading.Thread(target=read,daemon=True).start()
+
     def selection(self, *_):
+        self.update_preview()
         count = len(self.grid.get_selected_items())
         for b in self.actions:
             b.set_sensitive(bool(count))
@@ -354,7 +422,7 @@ class Window:
     def preferences(self):
         r, cfg = self.r, self.r.cfg
         d = Gtk.Dialog(title='Preferences', transient_for=self.win, modal=True)
-        d.add_buttons('Cancel', 0, 'Save', 1)
+        d.add_buttons('Quit receiver', 2, 'Cancel', 0, 'Save', 1)
         area = d.get_content_area()
         area.set_border_width(22)
         area.set_spacing(10)
@@ -382,7 +450,10 @@ class Window:
             forget[device] = Gtk.CheckButton(label='Forget ' + info['name'] + ' · ' + device[:8])
             area.add(forget[device])
         d.show_all()
-        if d.run() == 1:
+        response=d.run()
+        if response==2:
+            Gtk.main_quit()
+        if response == 1:
             if re.fullmatch('/dev/video[0-9]+', cam.get_text()):
                 cfg.update(root=folder.get_filename() or cfg['root'], paste=paste.get_active(),
                            shortcut=key.get_active_id(), camera=cam.get_text())

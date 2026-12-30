@@ -12,6 +12,8 @@ for name,label,key in actions:
             android:exported="true" android:label="Meowgi · {escape(label)}">
             <intent-filter>
                 <action android:name="dev.meowgi.camera.{name}" />
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity-alias>''')
