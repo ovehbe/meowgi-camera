@@ -1,0 +1,15 @@
+build/
+dist/
+__pycache__/
+*.py[cod]
+*.keystore
+*.jks
+*.p12
+*.pem
+.env*
+*.key
+*.apk
+*.deb
+*.idsig
+.idea/
+local.properties

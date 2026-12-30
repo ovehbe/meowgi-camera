@@ -1,0 +1,21 @@
+CapturePaste	Capture & paste	D-pad center
+ZoomIn	Zoom in	D-pad up
+ZoomOut	Zoom out	D-pad down
+Darker	Exposure down	D-pad left
+Brighter	Exposure up	D-pad right
+CaptureCopy	Capture & copy	1
+Focus	Refocus	2
+CaptureSave	Capture & save	3
+Torch	Toggle torch	4
+Record	Start / stop recording	5
+Webcam	Start / stop webcam	6
+Document	Document mode	7
+Session	Start / end session	8
+SendSession	Send session	9
+SwitchCamera	Switch camera	*
+CopySession	Copy session	0
+PasteSession	Paste session	#
+Queue	Show transfers	Long 0
+Reset	Reset lens settings	Long 2
+Connect	Pair / connection	Long 9
+Timer	Two-second shutter	Long center

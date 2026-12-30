@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Meowgi Camera receiver
+Comment=Receive media from your trusted camera at login
+Exec=meowgi-camera --background
+Icon=dev.meowgi.Camera
+Terminal=false
+X-GNOME-Autostart-enabled=true

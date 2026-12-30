@@ -1,0 +1,36 @@
+name: Camera builds and tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  camera:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - name: Android platform, build tools and packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          android/build.sh
+          linux/build.sh
+      - name: Install Linux package and test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ./dist/*.deb xvfb python3-pil
+          command -v meowgictl
+          meowgictl --help
+      - name: Run transport, clipboard and storage tests
+        run: |
+          if test -f tests/run.sh; then xvfb-run -a tests/run.sh; fi
+      - name: Allow hardware acceleration on the temporary runner
+        run: sudo setfacl -m u:"$USER":rw /dev/kvm
+      - name: Android 12 virtual camera, restart and pairing
+        run: tests/emulator.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: checks
+          path: |
+            build/*.png
+            dist/*.deb
+          retention-days: 5

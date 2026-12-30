@@ -1,0 +1,4 @@
+#!/bin/sh
+cd /usr/lib/meowgi-camera || exit 1
+export PYTHONDONTWRITEBYTECODE=1
+exec /usr/bin/python3 -s -m meowgi.api "$@"

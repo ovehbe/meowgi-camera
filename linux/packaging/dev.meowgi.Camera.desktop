@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Meowgi Camera
+GenericName=Wireless camera receiver
+Comment=Receive photos, videos and a live camera from a paired phone
+Exec=meowgi-camera
+Icon=dev.meowgi.Camera
+Terminal=false
+StartupNotify=false
+Categories=Graphics;Photography;AudioVideo;
+Keywords=Camera;Webcam;Photo;Clipboard;
