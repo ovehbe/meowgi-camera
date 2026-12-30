@@ -8,6 +8,16 @@
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
 
+### Release verification
+
+The [v0.1.0 source run](https://github.com/ovehbe/meowgi-camera/actions/runs/52753642296) passed on Ubuntu 24.04. The CI Debian package matched the release byte for byte. CI uses a temporary Android signing identity. The installable test APK uses the private preview identity.
+
+- The 640 × 960 Android 12 emulator started a session, captured a JPEG, survived a force-stop and continued the same session with a second JPEG. After comparing the computer ID and pairing, Linux received 001.jpg and 002.jpg in the same folder. A third photo and a silent H.264 MP4 followed.
+- The live camera test encoded with Android MediaCodec, streamed over TLS, decoded with FFmpeg and read a frame from a real V4L2 loopback device. The source camera was emulated. Browser and OBS selection remain physical acceptance tests.
+- A separate headless Sway test read image and file clipboard data back through Wayland. The emulator uses a simulated clipboard recipient. Use the desktop tests for clipboard verification.
+
+The tag job also exposed a race on a fresh hosted runner. Its device initially appeared but FFmpeg received a permission error when opening it. The current test setup waits for udev before granting and verifying access to the temporary device.
+
 ### Timing
 
 A local warm-connection run with a synthetic 5,338,156-byte JPEG measured **468, 313, 344, 192 and 202 ms** for five copy requests and **563 ms** for a paste request. The interval starts at creation of a simulated capture, includes staging an already encoded JPEG, hashing, loopback TLS, storage, decoding, clipboard publication and return of the receipt. It excludes physical camera shutter lag, phone JPEG encoding, Wi-Fi and the destination's eventual processing. Results vary with CPU and storage contention.

@@ -24,7 +24,9 @@ Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the captur
 
 ## Key Mapper
 
-Open the camera once, grant permission and keep the viewfinder visible. In [Key Mapper](https://keymapperorg.github.io/KeyMapper/) record a trigger, add an action that launches an **Activity**, choose Meowgi Camera and select the corresponding **Meowgi · …** entry. For a field expecting a class name, expand the leading dot with the package name. For example, `dev.meowgi.camera/.CapturePaste` means package `dev.meowgi.camera` and class `dev.meowgi.camera.CapturePaste`.
+[Printable F22 Pro layout](https://github.com/ovehbe/meowgi-camera/releases/download/v0.1.0/Meowgi-Camera-F22-Pro.pdf)
+
+Open the camera once, grant permission and keep the viewfinder visible. If Android shows the full-screen tip, dismiss it once. In [Key Mapper](https://keymapperorg.github.io/KeyMapper/) record a trigger, add an action that launches an **Activity**, choose Meowgi Camera and select the corresponding **Meowgi · …** entry. For a field expecting a class name, expand the leading dot with the package name. For example, `dev.meowgi.camera/.CapturePaste` means package `dev.meowgi.camera` and class `dev.meowgi.camera.CapturePaste`.
 
 If an Activity picker omits aliases, use an explicit **start activity** intent with that component and action `dev.meowgi.camera.CapturePaste`, substituting the action name in the last segment. The camera also publishes four launcher shortcuts where supported. Use **••• → Pin an action to home screen** for any of the 21 actions. Shortcut support depends on the launcher.
 
@@ -101,6 +103,8 @@ v4l2-ctl --list-devices
 ```
 
 If Secure Boot prompts you to enroll a Machine Owner Key during installation, finish that enrollment in the firmware screen at reboot, then retry the module command. Check `mokutil --sb-state` and `dkms status` if the kernel rejects it. Leave Secure Boot enabled. If another loopback module is already loaded, select an available loopback node in Preferences. Avoid unloading a device used by OBS. Check `ls -l /dev/video42` and your session's camera permissions. Never run the companion as root.
+
+If FFmpeg reports a permission error, wait for the device using `udevadm settle` and run `v4l2-ctl --list-devices`. Confirm that `/dev/video42` is your Meowgi loopback before changing any permissions. To grant only your login access to this device until it is recreated, use `sudo setfacl -m u:"$USER":rw /dev/video42` (from the `acl` package). Stop and restart streaming.
 
 For optional persistence on a system with no conflicting module configuration, use `v4l2loopback` as a line in `/etc/modules-load.d/meowgi.conf` and `options v4l2loopback video_nr=42 card_label="Meowgi Camera" exclusive_caps=1` in `/etc/modprobe.d/meowgi.conf`. Check for conflicts before creating either file.
 
