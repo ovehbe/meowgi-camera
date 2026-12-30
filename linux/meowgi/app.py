@@ -31,6 +31,12 @@ iconview:selected {border-radius:8px;}
 """
 
 
+def appearance(dark):
+    # This GTK setting belongs only to this process. Leave the desktop and panel alone.
+    settings = Gtk.Settings.get_default()
+    settings.set_property("gtk-application-prefer-dark-theme", dark)
+
+
 def label(text, style="", center=False):
     l = Gtk.Label(label=text, xalign=0.5 if center else 0)
     if style:
@@ -64,6 +70,7 @@ def addresses():
 class Window:
     def __init__(self, receiver):
         self.r = receiver
+        appearance(receiver.cfg.get("dark", True))
         style = Gtk.CssProvider()
         style.load_from_data(CSS)
         Gtk.StyleContext.add_provider_for_screen(
@@ -225,7 +232,8 @@ class Window:
         devices = r.cfg["devices"].copy()
         self.pair_button.set_label("Add phone" if devices else "Pair phone")
         title = (
-            "Webcam · " + devices.get(r.live, {}).get("name", "Phone")
+            ("Webcam + mic · " if getattr(r.voice, "active", False) else "Webcam · ")
+            + devices.get(r.live, {}).get("name", "Phone")
             + (f"   ·   {len(connected)} phones online" if len(connected) > 1 else "")
             if r.live
             else (
@@ -521,17 +529,26 @@ class Window:
         r, cfg = self.r, self.r.cfg
         d = Gtk.Dialog(title="Preferences", transient_for=self.win, modal=True)
         d.add_buttons("Quit receiver", 2, "Cancel", 0, "Save", 1)
-        scroll = Gtk.ScrolledWindow()
-        scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-        scroll.set_min_content_width(430)
-        scroll.set_propagate_natural_height(True)
-        scroll.set_max_content_height(490)
-        area = box(True)
-        area.set_border_width(20)
-        area.set_spacing(10)
-        scroll.add(area)
-        d.get_content_area().pack_start(scroll, True, True, 0)
-        area.add(label("Desktop", "head"))
+        tabs = Gtk.Notebook()
+        tabs.set_show_border(False)
+        d.get_content_area().pack_start(tabs, True, True, 0)
+
+        def page(title):
+            scroll = Gtk.ScrolledWindow()
+            scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+            scroll.set_propagate_natural_height(True)
+            scroll.set_max_content_height(440)
+            content = box(True, 12)
+            content.set_border_width(20)
+            scroll.add(content)
+            tabs.append_page(scroll, Gtk.Label(label=title))
+            return content
+
+        area = page("Desktop")
+        area.add(label("Appearance and startup", "head"))
+        theme = Gtk.CheckButton(label="Dark mode")
+        theme.set_active(cfg.get("dark", True))
+        area.add(theme)
         login = Gtk.CheckButton(label="Start Meowgi Camera at login")
         try:
             login.set_active(startup.enabled())
@@ -570,10 +587,37 @@ class Window:
         key.append("ctrl+shift+v", "Ctrl + Shift + V")
         key.set_active_id(cfg["shortcut"])
         area.add(key)
-        area.add(label("Virtual camera device"))
-        cam = Gtk.Entry(text=cfg["camera"])
+        area = page("Webcam")
+        area.add(label("Meowgi Camera", "head"))
+        diagnosis = label(r.camera.detail(), "dim-label")
+        diagnosis.set_line_wrap(True)
+        diagnosis.set_max_width_chars(43)
+        area.add(diagnosis)
+        standby = Gtk.CheckButton(label="Keep Meowgi Camera visible between calls")
+        standby.set_active(cfg.get("standby", True))
+        area.add(standby)
+        voice = Gtk.CheckButton(label="Allow microphone audio from a live phone")
+        voice.set_active(cfg.get("allow_audio", True))
+        area.add(Gtk.Separator())
+        area.add(voice)
+        hint_voice = label("Enable the phone mic in ••• → Webcam settings.\nChoose Meowgi Microphone in your call.", "dim-label")
+        area.add(hint_voice)
+        area.add(Gtk.Separator())
+        auto = Gtk.CheckButton(label="Find the Meowgi camera automatically")
+        auto.set_active(not cfg.get("manual_camera", cfg["camera"] != "/dev/video42"))
+        area.add(auto)
+        cam = Gtk.Entry(text=r.camera.path())
+        cam.set_tooltip_text("Custom V4L2 loopback device")
+        cam.set_sensitive(not auto.get_active())
+        auto.connect("toggled", lambda _: cam.set_sensitive(not auto.get_active()))
         area.add(cam)
+        setup = Gtk.LinkButton.new_with_label(
+            "https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.0",
+            "Get the webcam add-on and setup instructions ↗")
+        setup.set_halign(Gtk.Align.START)
+        area.add(setup)
         if cfg["devices"]:
+            area = page("Phones")
             area.add(label("Trusted phones", "head"))
         forget = {}
         for device, info in cfg["devices"].copy().items():
@@ -591,21 +635,29 @@ class Window:
             if response != 1:
                 break
             try:
-                if not re.fullmatch("/dev/video[0-9]+", cam.get_text()):
+                if not auto.get_active() and not re.fullmatch("/dev/video[0-9]+", cam.get_text()):
                     raise ValueError("Use a device such as /dev/video42")
                 if login.get_sensitive():
                     startup.set_enabled(login.get_active())
                 cfg.update(
                     keep_running=keep.get_active(),
+                    dark=theme.get_active(),
                     root=folder.get_filename() or cfg["root"],
                     paste=paste.get_active(),
                     shortcut=key.get_active_id(),
-                    camera=cam.get_text(),
+                    camera="/dev/video42" if auto.get_active() else cam.get_text(),
+                    manual_camera=not auto.get_active(),
+                    standby=standby.get_active(),
+                    allow_audio=voice.get_active(),
                 )
                 for device, widget in forget.items():
                     if widget.get_active():
                         r.forget(device)
                 r.save()
+                appearance(cfg["dark"])
+                current_voice = r.voice
+                if current_voice and not voice.get_active():
+                    current_voice.close()
                 break
             except (OSError, ValueError, GLib.Error) as exc:
                 error.set_text(str(exc))
@@ -628,6 +680,7 @@ def main():
     Gtk.init([])
     r = Receiver(state, Clipboard())
     r.start()
+    r.standby()
     window = Window(r)
     local = api.API(r, lambda: GLib.idle_add(window.show))
     local.start()
@@ -656,6 +709,7 @@ def main():
     try:
         Gtk.main()
     finally:
+        r.close_media()
         if advert:
             advert.terminate()
         api.address().unlink(missing_ok=True)

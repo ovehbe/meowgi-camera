@@ -23,14 +23,14 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
           mkdir -p build/legacy
-          git archive 23647681a045963541286d371e0772e4c19d3812 android | tar -x -C build/legacy
+          git archive 2b88a6d8b32feeaa1a508fe91ec042fc2cc20a00 android | tar -x -C build/legacy
           build/legacy/android/build.sh
           android/build.sh
           linux/build.sh
       - name: Install Linux package and test tools
         run: |
           sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update -qq
-          sudo apt-get install -y ./dist/meowgi-camera_*_all.deb xvfb python3-pil sway valac libgtk-3-dev libgee-0.8-dev librsvg2-common desktop-file-utils
+          sudo apt-get install -y ./dist/meowgi-camera_*_all.deb pipewire-pulse wireplumber xvfb python3-pil sway valac libgtk-3-dev libgee-0.8-dev librsvg2-common desktop-file-utils
           command -v meowgictl
           meowgictl --help
           desktop-file-validate linux/packaging/*.desktop
@@ -48,15 +48,18 @@ jobs:
           dbus-run-session -- xvfb-run -a tests/run.sh
       - name: Check Wayland clipboard under headless Sway
         run: dbus-run-session -- tests/wayland.sh
-      - name: Try a V4L2 loopback on this hosted runner
+      - name: Install and check the virtual camera add-on and startup service
         if: ${{ !cancelled() }}
         run: tests/loopback.sh
+      - name: Verify live camera and audio in Chrome
+        if: ${{ !cancelled() && env.MEOWGI_TEST_CAMERA != '' }}
+        run: PYTHONPATH=/usr/lib/meowgi-camera dbus-run-session -- tests/audio-session.sh /usr/bin/python3 -u tests/browser.py
       - name: Allow hardware acceleration on the temporary runner
         if: ${{ !cancelled() }}
         run: sudo setfacl -m u:"$USER":rw /dev/kvm
       - name: Android 12 virtual camera, restart and pairing
         if: ${{ !cancelled() }}
-        run: tests/emulator.sh
+        run: dbus-run-session -- tests/audio-session.sh tests/emulator.sh
       - uses: actions/upload-artifact@v6
         if: always()
         with:

@@ -162,6 +162,7 @@ public final class Link extends Application {
   synchronized void forget(Target t) throws Exception {
     t.stop();
     targets.remove(t);
+    prefs.edit().remove("mic." + t.peer.pin).apply();
     if (t == primary) {
       primary = targets.isEmpty() ? null : targets.get(0);
       if (primary != null) primary.receive = true;

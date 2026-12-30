@@ -67,12 +67,16 @@ final class Camera {
     return live != null;
   }
 
+  void setAudio(boolean enabled) {
+    if (live != null) live.setAudio(enabled);
+  }
+
   boolean lensReadout() {
     return session != null && !changing && !video() && !streaming();
   }
 
   String mode() {
-    if (live != null) return "LIVE  ·  " + live.status;
+    if (live != null) return "LIVE  ·  " + live.badge();
     if (recording) {
       long sec = (SystemClock.elapsedRealtime() - started) / 1000;
       return String.format(Locale.US, "REC   %02d:%02d", sec / 60, sec % 60);

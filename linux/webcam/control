@@ -1,0 +1,12 @@
+Package: meowgi-camera-webcam
+Version: 0.4.0-1
+Section: graphics
+Priority: optional
+Architecture: all
+Maintainer: Meowgi Camera <63689864+ovehbe@users.noreply.github.com>
+Depends: meowgi-camera (>= 0.4.0), v4l2loopback-dkms, v4l-utils, kmod, systemd, init-system-helpers (>= 1.54~)
+Homepage: https://github.com/ovehbe/meowgi-camera
+Description: Virtual camera setup for Meowgi Camera
+ Installs the distribution loopback module and registers a virtual camera on
+ startup. The desktop receiver supplies the standby picture and live video.
+ The setup service runs once at boot and never accesses your phone.

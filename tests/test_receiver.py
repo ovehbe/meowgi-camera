@@ -231,6 +231,7 @@ class ReceiverTest(unittest.TestCase):
         )
         output = self.root / "output.yuv"
         command = ffmpeg(90, "/dev/video42")
+        self.r.cfg["manual_camera"] = True
         self.assertIn("transpose=clock,format=yuv420p", command)
         self.assertRaises(ValueError, ffmpeg, 0, "/etc/hosts")
         with (
@@ -251,3 +252,72 @@ class ReceiverTest(unittest.TestCase):
                     break
                 time.sleep(0.01)
             self.assertFalse(self.r.live)
+
+    def test_mic_requires_current_session_and_stops_on_forget(self):
+        from meowgi.audio import Voice, BLOCK
+        self.assertFalse(self.connect("mic", stream="no-video")[1]["ok"])
+        voice = self.r.voice = Voice(self.dev)
+        self.addCleanup(voice.close)
+        with patch("meowgi.audio.Source") as source:
+            self.assertFalse(self.connect("mic", stream="stale")[1]["ok"])
+            voice.device = uuid.uuid4().hex
+            self.assertFalse(self.connect("mic", stream=voice.id)[1]["ok"])
+            voice.device = self.dev
+            self.r.cfg["allow_audio"] = False
+            self.assertFalse(self.connect("mic", stream=voice.id)[1]["ok"])
+            source.assert_not_called()
+            self.r.cfg["allow_audio"] = True
+            mic, ack = self.connect("mic", stream=voice.id)
+            self.assertTrue(ack["ok"])
+            self.assertFalse(self.connect("mic", stream=voice.id)[1]["ok"])
+            mic.sendall(b"ab" * (BLOCK // 2))
+            for _ in range(100):
+                if voice.active:
+                    break
+                time.sleep(.01)
+            self.assertTrue(voice.active)
+            self.assertEqual(voice.samples, 960)
+            self.r.forget(self.dev)
+            for _ in range(100):
+                if not voice.active:
+                    break
+                time.sleep(.01)
+            self.assertFalse(voice.active)
+            voice.close()
+            source.return_value.close.assert_called_once()
+
+    def test_standby_card_and_fixed_decoder(self):
+        from meowgi.webcam import CameraOutput, SIZE, standby_frame
+        idle = standby_frame()
+        self.assertEqual(len(idle), SIZE)
+        command = ffmpeg(90, "/dev/video42", True)
+        movie = subprocess.check_output([
+            "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=10:d=0.4",
+            "-c:v", "libx264", "-threads", "1", "-tune", "zerolatency", "-f", "h264", "-",
+        ])
+        raw = subprocess.check_output(command, input=movie)
+        self.assertEqual(len(raw), 4 * SIZE)
+        output = CameraOutput(self.r.cfg)
+        with patch("meowgi.webcam.label", return_value="Meowgi Camera"), \
+             patch("meowgi.webcam.open_writer", return_value=12345) as opened, \
+             patch("meowgi.webcam.os.write", return_value=SIZE) as sent, \
+             patch("meowgi.webcam.os.close"):
+            output.card = idle
+            self.assertTrue(output.begin("/dev/video42"))
+            output.frame(raw[:SIZE])
+            self.assertEqual(sent.call_args.args[1], raw[:SIZE])
+            output.end()
+            self.assertEqual(sent.call_args.args[1], idle)
+            output.close()
+            opened.assert_called_once()
+
+    def test_camera_auto_does_not_take_other_devices(self):
+        with patch("meowgi.webcam.discover",
+                   return_value="/dev/video44"):
+            self.assertEqual(self.r.camera.path(), "/dev/video44")
+            self.r.cfg["manual_camera"] = True
+            self.assertEqual(self.r.camera.path(), "/dev/video42")
+            self.r.cfg["manual_camera"] = False
+            with patch("meowgi.webcam.label", return_value="DroidCam"):
+                with self.assertRaises(ValueError):
+                    self.r.camera.begin("/dev/video42")

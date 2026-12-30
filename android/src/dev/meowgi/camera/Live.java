@@ -16,6 +16,9 @@ final class Live {
   private Surface input;
   private volatile boolean active, synced;
   private volatile Wire wire;
+  private volatile Microphone voice;
+  private final Link.Target destination;
+  private volatile boolean wantsAudio;
   private volatile byte[] config;
   volatile String status = "Starting";
   private int rotation;
@@ -25,6 +28,8 @@ final class Live {
   Live(Link app, Runnable onError) {
     link = app;
     failed = onError;
+    destination = app.primary;
+    wantsAudio = Microphone.enabled(app, destination);
   }
 
   Surface prepare(Size size, int angle) throws Exception {
@@ -114,8 +119,8 @@ final class Live {
             Wire current = null;
             try {
               status = "Connecting";
-              if (link.primary == null) break;
-              current = link.primary.peer.open("live", rotation);
+              if (destination == null || destination != link.primary) break;
+              current = destination.peer.open("live", rotation);
               if (!active) break;
               link.sockets.add(current);
               synced = false;
@@ -124,7 +129,7 @@ final class Live {
               Bundle b = new Bundle();
               b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
               codec.setParameters(b);
-              while (active) {
+              while (active && link.primary == destination) {
                 byte[] data = queue.poll(2400, TimeUnit.MILLISECONDS);
                 if (data == null) throw new IOException("Waiting for frames");
                 ScheduledFuture<?> timeout =
@@ -134,24 +139,56 @@ final class Live {
                 } finally {
                   timeout.cancel(false);
                 }
-                status = "On air";
+                if (!"On air".equals(status)) {
+                  status = "On air";
+                  synchronized (this) {
+                    if (active && wantsAudio) startVoice();
+                  }
+                }
               }
             } catch (Exception e) {
               status = Link.shortError(e);
-              if (active) SystemClock.sleep(1400);
             } finally {
-              wire = null;
+              synchronized (this) {
+                wire = null;
+                stopVoice();
+              }
               if (current != null) {
                 link.sockets.remove(current);
                 current.close();
               }
             }
+            if (active) SystemClock.sleep(1400);
           }
         });
   }
 
+  String badge() {
+    Microphone mic = voice;
+    return status + "  ·  " + (mic != null ? mic.status : wantsAudio ? "Mic waiting" : "Mic off");
+  }
+
+  synchronized void setAudio(boolean on) {
+    wantsAudio = on;
+    if (!on) stopVoice();
+    else if (active && wire != null && "On air".equals(status)) startVoice();
+  }
+
+  private void startVoice() {
+    if (voice == null && wire != null) {
+      voice = new Microphone(link, destination, wire.liveId);
+      link.network.execute(voice);
+    }
+  }
+
+  private void stopVoice() {
+    if (voice != null) voice.stop();
+    voice = null;
+  }
+
   void stop() {
     active = false;
+    synchronized (this) { stopVoice(); }
     Wire w = wire;
     if (w != null) link.network.execute(w::close);
     if (codec != null) {

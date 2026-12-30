@@ -106,8 +106,9 @@ def test(root):
     global receiver
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
-    latest = "dist/meowgi-camera-0.3.0.apk"
-    legacy = Path("build/legacy/dist/meowgi-camera-0.2.0.apk")
+    receiver.standby()
+    latest = "dist/meowgi-camera-0.4.0.apk"
+    legacy = Path("build/legacy/dist/meowgi-camera-0.3.0.apk")
     adb("install", "-g", str(legacy) if legacy.exists() else latest)
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
     adb("shell", "wm", "size", "640x960")
@@ -123,7 +124,7 @@ def test(root):
     adb("shell", "am", "force-stop", PACKAGE)
     if legacy.exists():
         assert "Success" in adb("install", "-r", latest)
-        print("Updated 0.2.0 with offline session item in place", flush=True)
+        print("Updated 0.3.0 with offline session item in place", flush=True)
     action("MainActivity")
     time.sleep(4)
     screen("portrait")
@@ -140,6 +141,13 @@ def test(root):
     assert sorted(p.name for p in Path(group["folder"]).glob("*.jpg")) == ["001.jpg", "002.jpg"]
     time.sleep(3)
     overlays(True, True, True)
+    settings("Dark mode")
+    time.sleep(3)
+    screen("light")
+    overlays(True, True, True)
+    settings("Dark mode")
+    time.sleep(3)
+    print("PASS: Android dark and light appearance", flush=True)
     settings("Show focus hint")
     overlays(True, True, False)
     settings("Show zoom and EV", save=False)
@@ -189,6 +197,22 @@ def test(root):
         relevant = [f for f in dcim() if f.endswith(".jpg" if kind=="images" else ".mp4")]
         assert all(any(f in line and "is_pending=0" in line for line in found.splitlines()) for f in relevant)
     print("PASS: MediaStore JPEG + MP4 originals match Linux after restart, two simultaneous receivers",flush=True)
+    if os.getenv("MEOWGI_TEST_CAMERA"):
+        assert "android.permission.RECORD_AUDIO: granted=true" not in adb("shell","dumpsys","package",PACKAGE)
+        tap("Camera menu")
+        tap("Webcam settings")
+        screen("webcam-options")
+        toggle = next(n for n in nodes() if n.get("text") == "Use phone microphone")
+        assert toggle.get("checked") == "false"
+        tap("Use phone microphone")
+        tap("Save")
+        time.sleep(1)
+        buttons = [n.get("text") for n in nodes() if "permission_allow_foreground" in n.get("resource-id","")]
+        if buttons:
+            tap(buttons[0])
+        else:
+            tap("While using the app")
+        assert "android.permission.RECORD_AUDIO: granted=true" in adb("shell","dumpsys","package",PACKAGE)
     settings("Show controls on launch")
     overlays(False, False, False)
     adb("shell", "am", "force-stop", PACKAGE)
@@ -207,7 +231,14 @@ def test(root):
         wait(lambda: bool(receiver.live))
         time.sleep(3)
         screen("stream")
-        assert any("LIVE " in n.get("text", "") for n in nodes())
+        wait(lambda: getattr(receiver.voice,"samples",0) > 4800)
+        assert mirror.voice is None
+        badge = next(n.get("text","") for n in nodes() if "LIVE " in n.get("text",""))
+        assert "MIC ON" in badge, badge
+        tap(badge)
+        wait(lambda: not receiver.voice.active)
+        assert any("Mic off" in n.get("text","") for n in nodes())
+        print("PASS: microphone opt-in, PCM from Android to primary only, mute while live",flush=True)
         subprocess.run(
             [
                 "ffmpeg",

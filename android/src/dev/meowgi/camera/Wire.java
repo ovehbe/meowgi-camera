@@ -29,6 +29,7 @@ final class Wire implements Closeable {
   final DataOutputStream out;
   final DataInputStream in;
   final String pin;
+  String liveId = "";
 
   static String hex(byte[] b) {
     char[] a = new char[b.length * 2];
@@ -141,15 +142,21 @@ final class Wire implements Closeable {
     }
 
     Wire open(String lane, int rotation) throws Exception {
+      return open(lane, rotation, null);
+    }
+
+    Wire open(String lane, int rotation, String stream) throws Exception {
       Wire w = connect();
       try {
-        w.ask(
+        JSONObject reply = w.ask(
             new JSONObject()
                 .put("v", 1)
                 .put("lane", lane)
                 .put("rotation", rotation)
+                .put("stream", stream)
                 .put("device", device)
                 .put("token", token));
+        if (lane.equals("live")) w.liveId = reply.optString("stream", "");
         w.socket.setSoTimeout(lane.equals("video") ? 300000 : 15000);
         return w;
       } catch (Exception e) {

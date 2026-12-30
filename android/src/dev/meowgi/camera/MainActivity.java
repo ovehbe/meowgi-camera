@@ -19,9 +19,10 @@ import java.util.*;
 
 public final class MainActivity extends Activity implements TextureView.SurfaceTextureListener {
   static WeakReference<MainActivity> current = new WeakReference<>(null);
-  static final int INK = 0xff0d191d,
+  private boolean dark;
+  private int foreground, overlay, panel, shade;
+  private int INK = 0xff0d191d,
       MINT = 0xff98edcc,
-      PANEL = 0xff21363c,
       SUB = 0xffbed2d4,
       RED = 0xffff987f;
   final Handler main = new Handler(Looper.getMainLooper());
@@ -37,6 +38,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   View blink;
   OrientationEventListener angles;
   boolean visible;
+  private Link.Target grantingMic;
   int dialogs;
   long reticleUntil;
   int countdown;
@@ -79,12 +81,12 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   }
 
   TextView key(String text, String id, int size, boolean solid) {
-    TextView t = label(text, size, solid ? INK : Color.WHITE);
+    TextView t = label(text, size, solid ? INK : foreground);
     t.setSingleLine(true);
     t.setAutoSizeTextTypeUniformWithConfiguration(
         Math.min(9, size), size, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
     t.setPadding(dp(3), 0, dp(3), 0);
-    GradientDrawable bg = shape(solid ? MINT : 0xb80b171c, solid ? 42 : 20);
+    GradientDrawable bg = shape(solid ? MINT : panel, solid ? 42 : 20);
     t.setBackground(
         new RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ffffff), bg, null));
     t.setOnClickListener(v -> action(id));
@@ -119,7 +121,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     top = line(false);
     top.setBackground(
         new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x85030a0f, 0x00030a0f}));
+            GradientDrawable.Orientation.TOP_BOTTOM, new int[] {shade, shade & 0xffffff}));
     status = key("Pair Linux", "Connect", 12, false);
     queue = key("Outbox", "Queue", 12, false);
     add(top, status, 1.18f, 38);
@@ -128,10 +130,15 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     menu.setContentDescription("Camera menu");
     add(top, menu, .5f, 38);
     root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-    mode = label("", 12, Color.WHITE);
-    mode.setBackground(shape(0x9e0b1417, 18));
+    mode = label("", 12, foreground);
+    mode.setBackground(shape(overlay, 18));
     mode.setPadding(dp(11), dp(6), dp(11), dp(6));
-    mode.setOnClickListener(v -> toggleFrame());
+    mode.setOnClickListener(
+        v -> {
+          if (!camera.streaming()) toggleFrame();
+          else if (Microphone.enabled(link, link.primary)) setMicrophone(false);
+          else webcamSettings();
+        });
     mode.setOnLongClickListener(
         v -> {
           clean = !clean;
@@ -154,13 +161,13 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     controls = line(true);
     controls.setBackground(
         new GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x00030a0f, 0x98030a0f}));
+            GradientDrawable.Orientation.TOP_BOTTOM, new int[] {shade & 0xffffff, shade}));
     root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-    note = label("", 11, Color.WHITE);
+    note = label("", 11, foreground);
     note.setSingleLine(true);
     note.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    note.setShadowLayer(4, 0, 1, Color.BLACK);
-    note.setBackground(shape(0x8a081114, 12));
+    if (dark) note.setShadowLayer(4, 0, 1, Color.BLACK);
+    note.setBackground(shape(overlay, 12));
     note.setPadding(dp(9), 0, dp(9), 0);
     controls.addView(note, new LinearLayout.LayoutParams(-2, dp(23)));
     LinearLayout tools = line(false);
@@ -282,8 +289,8 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             ? "!  Review"
             : q.size() == 0 ? "Outbox" : "↑  " + q.size() + " queued");
     display(session, q.active() ? "End  ·  " + q.count() : "Session");
-    color(session, q.active() ? MINT : Color.WHITE);
-    color(light, camera.torch ? MINT : Color.WHITE);
+    color(session, q.active() ? MINT : foreground);
+    color(light, camera.torch ? MINT : foreground);
     // Only the idle cards are optional. Keep camera faults, REC and LIVE visible even
     // with every control hidden. In that case the top badge also carries brief feedback.
     boolean notice = SystemClock.elapsedRealtime() < link.noticeUntil;
@@ -299,7 +306,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
               : feedback
                   ? link.notice
                   : camera.mode() + (link.prefs.getBoolean("fit", false) ? "  ·  Fit" : ""));
-      color(mode, active ? RED : Color.WHITE);
+      color(mode, active ? RED : foreground);
     }
     display(
         shutter,
@@ -309,7 +316,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                 ? "Stop"
                 : q.active() ? "Capture" : link.connected() ? "Paste" : "Save");
     display(record, camera.video() ? "Stop" : "Video");
-    color(record, camera.video() ? RED : Color.WHITE);
+    color(record, camera.video() ? RED : foreground);
 
     String info =
         !link.galleryError.isEmpty()
@@ -326,8 +333,20 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
 
   @Override
   public void onCreate(Bundle state) {
-    super.onCreate(state);
     link = (Link) getApplication();
+    dark = link.prefs == null || link.prefs.getBoolean("dark", true);
+    foreground = dark ? Color.WHITE : 0xff10282c;
+    panel = dark ? 0xc30b171c : 0xeaf6fbfa;
+    shade = dark ? 0x94030a0f : 0x8cdef0ec;
+    overlay = dark ? 0xae0b1417 : 0xe7fafdfc;
+    if (!dark) {
+      setTheme(R.style.CameraLightTheme);
+      INK = Color.WHITE;
+      MINT = 0xff00604d;
+      SUB = 0xff3b595a;
+      RED = 0xffaa281b;
+    }
+    super.onCreate(state);
     if (link.queue == null) {
       setContentView(label(link.error, 16, RED));
       return;
@@ -378,6 +397,14 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   @Override
   public void onRequestPermissionsResult(int request, String[] p, int[] results) {
     super.onRequestPermissionsResult(request, p, results);
+    if (request == 78) {
+      if (grantingMic != null && grantingMic == link.primary) {
+        setMicrophone(Microphone.allowed(link));
+        if (!Microphone.allowed(link)) link.message("Mic off · allow in App permissions");
+      }
+      grantingMic = null;
+      return;
+    }
     link.publish();
     if (allowed()) camera.open();
     else camera.state = "Tap to allow camera";
@@ -556,7 +583,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   Switch option(LinearLayout list, String title, boolean value) {
     Switch toggle = new Switch(this);
     toggle.setText(title);
-    toggle.setTextColor(Color.WHITE);
+    toggle.setTextColor(foreground);
     toggle.setTextSize(15);
     toggle.setSwitchPadding(dp(10));
     toggle.setChecked(value);
@@ -573,7 +600,12 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     Switch launch = option(list, "Show controls on launch", link.prefs.getBoolean("showControls", true));
     Switch lens = option(list, "Show zoom and EV", showLens);
     Switch hint = option(list, "Show focus hint", showHint);
-    TextView help = label("Hold the preview to show or hide controls.", 12, SUB);
+    Switch theme = option(list, "Dark mode", dark);
+    boolean canSwitch = !camera.streaming() && !camera.busy() && !camera.video();
+    theme.setEnabled(canSwitch);
+    theme.setAlpha(canSwitch ? 1f : .55f);
+    TextView help = label(canSwitch ? "Hold the preview to show or hide controls."
+        : "Finish capturing before changing the theme.", 12, SUB);
     help.setPadding(0, dp(5), 0, dp(4));
     list.addView(help);
     show(
@@ -584,15 +616,61 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             .setPositiveButton(
                 "Save",
                 (dialog, which) -> {
+                  boolean change = theme.isChecked() != dark && !camera.streaming()
+                      && !camera.busy() && !camera.video();
                   link.prefs
                       .edit()
+                      .putBoolean("dark", change ? !dark : dark)
                       .putBoolean("showControls", launch.isChecked())
                       .putBoolean("showLens", lens.isChecked())
                       .putBoolean("showHint", hint.isChecked())
                       .apply();
                   readViewfinderSettings();
                   chrome();
+                  if (change) recreate();
                 }));
+  }
+
+  void setMicrophone(boolean on) {
+    Link.Target pc = link.primary;
+    if (pc == null) return;
+    if (on && !Microphone.allowed(link)) {
+      grantingMic = pc;
+      requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, 78);
+      return;
+    }
+    link.prefs.edit().putBoolean("mic." + pc.peer.pin, on).apply();
+    camera.setAudio(on);
+    link.message(on ? "Webcam mic enabled" : "Webcam mic off");
+    render();
+  }
+
+  void webcamSettings() {
+    ScrollView scroll = new ScrollView(this);
+    LinearLayout list = line(true);
+    list.setPadding(dp(20), dp(5), dp(20), dp(5));
+    scroll.addView(list);
+    Link.Target pc = link.primary;
+    boolean enabled = Microphone.enabled(link, pc);
+    Switch mic = option(list, "Use phone microphone", enabled);
+    mic.setEnabled(pc != null);
+    TextView hint = label(
+        pc == null ? "Pair a computer to enable audio."
+            : "Only while live to " + pc.label()
+                + ". Tap LIVE to mute. Choose Meowgi Microphone in your call.", 12, SUB);
+    hint.setPadding(0, 0, 0, dp(6));
+    list.addView(hint);
+    Switch small = option(list, "Use 480p instead of 720p", link.prefs.getBoolean("small", false));
+    list.addView(label("Resolution applies on the next stream.", 12, SUB));
+    show(new AlertDialog.Builder(this)
+        .setTitle("Webcam settings")
+        .setView(scroll)
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Save", (d, n) -> {
+          link.prefs.edit().putBoolean("small", small.isChecked()).apply();
+          if (pc != null && pc == link.primary && enabled != mic.isChecked())
+            setMicrophone(mic.isChecked());
+        }));
   }
 
   void menu(boolean pin) {
@@ -601,11 +679,8 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
       names.add(0, link.prefs.getBoolean("fit", false) ? "Fill screen" : "Show full frame");
       names.add(1, "Computers");
       names.add(2, "Viewfinder settings");
+      names.add(3, "Webcam settings");
       names.add("Pin an action to home screen");
-      names.add(
-          link.prefs.getBoolean("small", false)
-              ? "Webcam · 480p (change)"
-              : "Webcam · 720p (change)");
     }
     show(
         new AlertDialog.Builder(this)
@@ -626,18 +701,14 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                       viewfinderSettings();
                       return;
                     }
-                    n -= 3;
+                    if (n == 3) {
+                      webcamSettings();
+                      return;
+                    }
+                    n -= 4;
                   }
                   if (n == Actions.IDS.length) {
                     menu(true);
-                    return;
-                  }
-                  if (n > Actions.IDS.length) {
-                    link.prefs
-                        .edit()
-                        .putBoolean("small", !link.prefs.getBoolean("small", false))
-                        .apply();
-                    link.message("Applies on next stream");
                     return;
                   }
                   if (pin) {
@@ -828,7 +899,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     String title = (t.name.isEmpty() ? "" : t.name + "  ·  ") + t.peer.host;
     LinearLayout header = line(true);
     header.setPadding(dp(8), dp(12), dp(8), dp(6));
-    header.addView(label(title, 16, Color.WHITE));
+    header.addView(label(title, 16, foreground));
     header.addView(label(formatPin(t.peer.pin), 12, MINT));
     header.addView(
         label(

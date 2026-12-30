@@ -1,0 +1,39 @@
+#!/bin/sh
+# One-shot setup. Never remove, reconfigure or take ownership of someone else's camera.
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+find_camera() {
+    for entry in /sys/class/video4linux/video*/name; do
+        if [ -r "$entry" ] && [ "$(cat "$entry")" = "Meowgi Camera" ]; then
+            name=${entry%/name}
+            printf 'Meowgi Camera is registered at /dev/%s\n' "${name##*/}"
+            return 0
+        fi
+    done
+    return 1
+}
+find_camera && exit 0
+if [ -d /sys/module/v4l2loopback ]; then
+    echo 'v4l2loopback is already loaded for another application. Leave it running.' >&2
+    echo 'Choose a spare loopback in Preferences, or configure one multi-device module at boot.' >&2
+    exit 1
+fi
+options=$(modprobe --showconfig | grep -E '^(options|install)[[:space:]]+v4l2loopback[[:space:]]' || :)
+if [ -n "$options" ]; then
+    case "$options" in
+        *"Meowgi Camera"*) modprobe v4l2loopback ;;
+        *) echo 'Existing v4l2loopback configuration left untouched. Check your module options.' >&2; exit 1 ;;
+    esac
+else
+    n=42
+    while [ -e "/dev/video$n" ] || [ -e "/sys/class/video4linux/video$n" ]; do
+        n=$((n+1))
+        if [ "$n" -gt 63 ]; then echo 'No free camera number from 42 to 63' >&2; exit 1; fi
+    done
+    if ! modprobe v4l2loopback devices=1 video_nr="$n" exclusive_caps=1 "card_label=Meowgi Camera"; then
+        echo 'Check kernel headers, DKMS status and Secure Boot key enrollment.' >&2
+        exit 1
+    fi
+fi
+udevadm settle --timeout=20 || :
+find_camera || { echo 'Camera did not register. Check v4l2-ctl --list-devices.' >&2; exit 1; }

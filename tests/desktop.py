@@ -65,7 +65,12 @@ with tempfile.TemporaryDirectory() as home:
     items["Open Meowgi Camera"].activate()
     wait(window.win.get_visible)
 
+    def is_dark():
+        return Gtk.Settings.get_default().get_property("gtk-application-prefer-dark-theme")
+
+    assert is_dark()
     def login_toggle(response, expected, keep=True):
+        old_theme = is_dark()
         checked = []
         def toggle():
             dialog = next(w for w in Gtk.Window.list_toplevels()
@@ -73,6 +78,10 @@ with tempfile.TemporaryDirectory() as home:
             try:
                 login = next(w for w in children(dialog) if isinstance(w, Gtk.CheckButton)
                              and w.get_label().startswith("Start Meowgi"))
+                theme = next(w for w in children(dialog) if isinstance(w, Gtk.CheckButton)
+                             and w.get_label() == "Dark mode")
+                assert theme.get_active() == old_theme
+                theme.set_active(not old_theme)
                 checked.append(login.get_active())
                 login.set_active(not login.get_active())
                 close = next(w for w in children(dialog) if isinstance(w, Gtk.CheckButton)
@@ -85,6 +94,8 @@ with tempfile.TemporaryDirectory() as home:
         GLib.timeout_add(150, toggle)
         items["Preferences…"].activate()
         assert checked == [expected]
+        assert is_dark() == (not old_theme if response == 1 else old_theme)
+        assert receiver.cfg.get("dark", True) == is_dark()
         assert startup.enabled() == (not expected if response == 1 else expected)
 
     login_toggle(0, True, keep=False)
@@ -92,7 +103,7 @@ with tempfile.TemporaryDirectory() as home:
     login_toggle(1, True)
     login_toggle(1, False)
     assert receiver.cfg["keep_running"]
-    print("PASS: AppIndicator registration, close, restore, Preferences, cancel, login off and on", flush=True)
+    print("PASS: AppIndicator registration, close, restore, Preferences, dark/light, cancel, login off and on", flush=True)
 
     window.win.close()
     wait(lambda: not window.win.get_visible())

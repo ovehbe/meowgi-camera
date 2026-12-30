@@ -15,5 +15,17 @@ install -m644 linux/packaging/control "$stage/DEBIAN/"
 echo /etc/xdg/autostart/dev.meowgi.Camera.desktop > "$stage/DEBIAN/conffiles"
 find "$stage" -type d -exec chmod 755 {} +
 find "$stage" -exec touch -h --date="@$SOURCE_DATE_EPOCH" {} +
-dpkg-deb --build --root-owner-group -Zxz -z7 "$stage" dist/meowgi-camera_0.3.0-1_all.deb
-dpkg-deb --info dist/meowgi-camera_0.3.0-1_all.deb
+dpkg-deb --build --root-owner-group -Zxz -z7 "$stage" dist/meowgi-camera_0.4.0-1_all.deb
+dpkg-deb --info dist/meowgi-camera_0.4.0-1_all.deb
+
+stage=build/webcam-deb
+rm -rf "$stage"
+mkdir -p "$stage"/{DEBIAN,usr/lib/meowgi-camera,usr/lib/systemd/system,usr/share/doc/meowgi-camera-webcam}
+install -m644 linux/webcam/control "$stage/DEBIAN/"
+install -m755 linux/webcam/{postinst,postrm,prerm} "$stage/DEBIAN/"
+install -m755 linux/webcam/setup-camera "$stage/usr/lib/meowgi-camera/"
+install -m644 linux/webcam/meowgi-webcam.service "$stage/usr/lib/systemd/system/"
+install -m644 LICENSE "$stage/usr/share/doc/meowgi-camera-webcam/copyright"
+find "$stage" -type d -exec chmod 755 {} +
+find "$stage" -exec touch -h --date="@$SOURCE_DATE_EPOCH" {} +
+dpkg-deb --build --root-owner-group -Zxz -z7 "$stage" dist/meowgi-camera-webcam_0.4.0-1_all.deb

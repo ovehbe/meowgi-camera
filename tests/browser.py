@@ -1,0 +1,188 @@
+"""Only for a disposable Ubuntu runner with an isolated sound server and loopback.
+
+Use Chrome's local media API with permission prompts auto-accepted for this test.
+All camera frames come from the installed loopback. No synthetic browser devices.
+"""
+import array
+import http.server
+import json
+import math
+import os
+from pathlib import Path
+import queue
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+
+from meowgi.audio import SOURCE, pactl
+from meowgi.webcam import SIZE, standby_frame
+from test_receiver import ReceiverTest
+
+
+PAGE = b"""<!doctype html><video muted playsinline></video><script>
+(async function(){
+  const done = value => fetch('/result',{method:'POST',body:JSON.stringify(value)});
+  try {
+    const media = navigator.mediaDevices;
+    const probe = await media.getUserMedia({audio:true,video:true});
+    const devices = await media.enumerateDevices();
+    const names = devices.map(d => d.label);
+    probe.getTracks().forEach(t=>t.stop());
+    const id = (kind, name) => {
+      const match = devices.find(d => d.kind == kind && d.label.includes(name));
+      if(!match) throw Error('Missing ' + name + ' in ' + names.join(' / '));
+      return {deviceId:{exact:match.deviceId}};
+    };
+    const stream = await media.getUserMedia({
+      video:id('videoinput','Meowgi Camera'),
+      audio:{...id('audioinput','Meowgi Microphone'),echoCancellation:false,
+             autoGainControl:false,noiseSuppression:false}});
+    const video = document.querySelector('video');
+    video.srcObject=stream;
+    await video.play();
+    const ctx = new AudioContext();
+    await ctx.resume();
+    const input=ctx.createMediaStreamSource(stream), meter=ctx.createAnalyser();
+    input.connect(meter);
+    const samples=new Float32Array(meter.fftSize);
+    let max=0;
+    for(let n=0;n<60;n++){
+      await new Promise(r=>setTimeout(r,50));
+      meter.getFloatTimeDomainData(samples);
+      max=Math.max(max,...samples.map(Math.abs));
+      if(max>0.02 && video.videoWidth && video.currentTime>0.25) break;
+    }
+    const result={tracks:stream.getTracks().map(t=>t.label),level:max,
+                  width:video.videoWidth,height:video.videoHeight,seconds:video.currentTime};
+    stream.getTracks().forEach(t=>t.stop());
+    await ctx.close();
+    await done(result);
+  }catch(e){await done({error:String(e)});}
+})();
+</script>"""
+
+
+def check_chrome(profile):
+    results = queue.Queue()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(PAGE)
+
+        def do_POST(self):
+            size = int(self.headers["Content-Length"])
+            results.put(json.loads(self.rfile.read(min(size, 8192))))
+            self.send_response(204)
+            self.end_headers()
+
+    chrome = shutil.which("google-chrome") or shutil.which("chromium")
+    assert chrome
+    with http.server.HTTPServer(("127.0.0.1", 0), Page) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        with open("build/chrome.log", "w") as log, subprocess.Popen([
+            chrome, "--headless=new", "--use-fake-ui-for-media-stream", "--no-first-run",
+            "--disable-background-networking", "--disable-gpu", "--disable-dev-shm-usage",
+            "--autoplay-policy=no-user-gesture-required", "--user-data-dir=" + str(profile),
+            "http://127.0.0.1:%d/" % server.server_port,
+        ], stderr=log) as browser:
+            try:
+                result = results.get(timeout=30)
+                print("Chrome", result, flush=True)
+                assert result.get("width") == 1280 and result.get("height") == 720
+                assert result["seconds"] > 0 and result["level"] > 0.02
+            except Exception:
+                print(Path("build/chrome.log").read_text()[-2000:])
+                raise
+            finally:
+                browser.terminate()
+                server.shutdown()
+
+
+def sources():
+    return pactl("list", "short", "sources")
+
+
+def wait(test, timeout=6):
+    deadline = time.monotonic() + timeout
+    while not test():
+        if time.monotonic() > deadline:
+            raise TimeoutError("Timeout waiting for webcam or microphone")
+        time.sleep(.1)
+
+
+def test():
+    assert os.environ["GITHUB_ACTIONS"] == "true"
+    client = ReceiverTest()
+    client.setUp()
+    pc = client.r
+    pc.standby()
+    stop = threading.Event()
+    try:
+        wait(lambda: pc.camera.ready)
+        def read_frame():
+            return subprocess.check_output([
+                "ffmpeg", "-v", "error", "-f", "v4l2", "-i", pc.camera.ready,
+                "-frames:v", "1", "-c:v", "copy", "-f", "rawvideo", "-",
+            ], timeout=8)[:SIZE]
+        idle = read_frame()
+        assert idle == standby_frame()
+        print("PASS: browser-ready standby before a phone streams", flush=True)
+        live, reply = client.connect("live", rotation=0)
+        assert reply["ok"], reply
+        with subprocess.Popen([
+            "ffmpeg", "-v", "error", "-re", "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25",
+            "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-tune", "zerolatency",
+            "-f", "h264", "-",
+        ], stdout=subprocess.PIPE) as video:
+            def frames():
+                while not stop.is_set():
+                    packet = video.stdout.read1(32768)
+                    if not packet:
+                        return
+                    live.sendall(packet)
+
+            def audio():
+                samples = array.array("h", [int(math.sin(i*math.pi/48)*10000) for i in range(960)])
+                next_block = time.monotonic()
+                while not stop.is_set():
+                    mic.sendall(samples.tobytes())
+                    next_block += .020
+                    stop.wait(max(0, next_block - time.monotonic()))
+
+            try:
+                threading.Thread(target=frames, daemon=True).start()
+                assert SOURCE not in sources()
+                mic, ack = client.connect("mic", stream=reply["stream"])
+                assert ack["ok"], ack
+                threading.Thread(target=audio, daemon=True).start()
+                wait(lambda: SOURCE in sources() and pc.voice.active)
+                print(sources(), flush=True)
+                print(pactl("list","short","modules").split("module-pipe-source")[-1][:220],flush=True)
+                time.sleep(1)
+                assert read_frame() != idle
+                with tempfile.TemporaryDirectory() as tmp:
+                    check_chrome(Path(tmp))
+                print("PASS: Chrome received video and non-silent microphone samples via TLS", flush=True)
+            finally:
+                stop.set()
+                video.terminate()
+                video.wait(timeout=4)
+        mic.close()
+        wait(lambda: not pc.voice.active)
+        assert SOURCE in sources()  # silence until video ends
+        live.close()
+        wait(lambda: not pc.live and SOURCE not in sources())
+        assert read_frame() == idle
+        print("PASS: mute, microphone removal and standby after disconnect", flush=True)
+    finally:
+        pc.close_media()
+        client.doCleanups()
+
+
+if __name__ == "__main__":
+    test()

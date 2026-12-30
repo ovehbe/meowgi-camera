@@ -1,4 +1,4 @@
-"""Version 1 LAN receiver. The four authenticated lanes have independent flow control."""
+"""Version 1 LAN receiver. The authenticated lanes have independent flow control."""
 
 import datetime as dt
 import hashlib
@@ -18,6 +18,8 @@ import time
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization as ser
 from cryptography.hazmat.primitives.asymmetric import ec
+from .audio import Voice
+from .webcam import CameraOutput, SIZE
 from .storage import Store, bounded, identifier, sync_dir
 
 PORT = 47437
@@ -85,10 +87,14 @@ def send(s, **m):
     s.sendall(struct.pack("!I", len(b)) + b)
 
 
-def ffmpeg(rotation, device):
+def ffmpeg(rotation, device, fixed=False):
     if rotation not in (0, 90, 180, 270) or not re.fullmatch(r"/dev/video[0-9]+", device):
         raise ValueError("Invalid webcam settings")
     filters = {90: "transpose=clock,", 180: "hflip,vflip,", 270: "transpose=cclock,", 0: ""}
+    filters_out = filters[rotation]
+    if fixed:
+        filters_out += ("scale=1280:720:force_original_aspect_ratio=decrease:force_divisible_by=2,"
+                        "pad=1280:720:(ow-iw)/2:(oh-ih)/2,setsar=1,")
     return [
         "ffmpeg",
         "-nostdin",
@@ -109,12 +115,12 @@ def ffmpeg(rotation, device):
         "pipe:0",
         "-an",
         "-vf",
-        filters[rotation] + "format=yuv420p",
+        filters_out + "format=yuv420p",
         "-threads",
         "1",
         "-f",
-        "v4l2",
-        device,
+        "rawvideo" if fixed else "v4l2",
+        "pipe:1" if fixed else device,
     ]
 
 
@@ -138,6 +144,8 @@ class Receiver:
         self.lock = threading.RLock()
         self.slots = threading.BoundedSemaphore(24)
         self.webcam = threading.Lock()
+        self.camera = CameraOutput(self.cfg)
+        self.voice = None
         self.clients = {}
         self.online = {}
         self.arms = {}
@@ -255,6 +263,12 @@ class Receiver:
         if lane == "live":
             self.stream(s, device, hello)
             return
+        if lane == "mic":
+            voice = self.voice
+            if voice is None or not self.cfg.get("allow_audio", True):
+                raise ValueError("Mic disabled on Linux")
+            voice.receive(s, device, hello.get("stream"), send, read_bytes)
+            return
         if lane not in ("control", "photo", "video"):
             raise ValueError()
         send(s, ok=True)
@@ -328,41 +342,72 @@ class Receiver:
         self.notice = f"{result} · {path.name}"
         send(s, ok=True, stored=m["id"], sha=m["sha"], result=result)
 
+    def standby(self):
+        threading.Thread(target=self.camera.idle, daemon=True).start()
+
+    def close_media(self):
+        self.camera.close()
+        voice = self.voice
+        if voice:
+            voice.close()
+
     def stream(self, s, device, hello):
-        target = self.cfg["camera"]
+        target = self.camera.path()
         if not Path(target).is_char_device():
-            raise ValueError(f"Set up {target} on Linux")
+            raise ValueError("Install Linux webcam add-on · " + target)
         if not self.webcam.acquire(False):
             raise ValueError("Webcam busy")
-        proc = None
+        proc = reader = None
+        voice = Voice(device)
         try:
+            fixed = self.camera.begin(target)
             proc = subprocess.Popen(
-                ffmpeg(hello["rotation"], target),
+                ffmpeg(hello["rotation"], target, fixed),
                 stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                bufsize=0,
+                stdout=subprocess.PIPE if fixed else subprocess.DEVNULL,
             )
+            if fixed:
+                def frames():
+                    try:
+                        while True:
+                            frame = proc.stdout.read(SIZE)
+                            if len(frame) != SIZE:
+                                break
+                            self.camera.frame(frame)
+                    except OSError as exc:
+                        self.notice = f"Webcam stopped · {exc}"
+                    finally:
+                        Voice.shutdown(s)
+
+                reader = threading.Thread(target=frames, daemon=True)
+                reader.start()
             self.live = device
-            send(s, ok=True)
-            s.settimeout(5)
+            self.voice = voice
+            send(s, ok=True, stream=voice.id)
+            s.settimeout(4)
             while True:
                 b = s.recv(65536)
                 if not b:
                     return
-                p = memoryview(b)
-                while p:
-                    p = p[proc.stdin.write(p) :]
+                proc.stdin.write(b)
+                proc.stdin.flush()
         finally:
+            self.voice = None
             self.live = ""
             if proc:
                 try:
                     proc.terminate()
-                    proc.stdin.close()
-                except OSError:
-                    pass
-                try:
                     proc.wait(timeout=1)
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
+                if reader:
+                    reader.join(timeout=1)
+                    proc.stdout.close()
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+            self.camera.end()
+            voice.close()
             self.webcam.release()

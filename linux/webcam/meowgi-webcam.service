@@ -1,0 +1,16 @@
+[Unit]
+Description=Register Meowgi Camera video loopback
+After=systemd-modules-load.service
+ConditionVirtualization=!container
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/meowgi-camera/setup-camera
+RemainAfterExit=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
