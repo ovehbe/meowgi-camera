@@ -194,10 +194,17 @@ final class Camera {
     if (view == null || ui.stage.getWidth() == 0 || ui.stage.getHeight() == 0) return;
     boolean swap = info.get(CameraCharacteristics.SENSOR_ORIENTATION) % 180 != 0;
     float aspect = swap ? 1 / ratio(view) : ratio(view);
-    int w = Math.min(ui.stage.getWidth(), Math.round(ui.stage.getHeight() * aspect));
+    int width = ui.stage.getWidth(), height = ui.stage.getHeight();
+    boolean fit = link.prefs.getBoolean("fit", false);
+    int w =
+        fit
+            ? Math.min(width, Math.round(height * aspect))
+            : Math.max(width, Math.round(height * aspect));
     int h = Math.round(w / aspect);
+    // Keep the sensor aspect. Overscan is clipped by the full-screen stage only.
     ui.texture.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
-    ui.guides.setLayoutParams(new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
+    ui.guides.setLayoutParams(
+        new FrameLayout.LayoutParams(Math.min(w, width), Math.min(h, height), Gravity.CENTER));
   }
 
   private void configure(int mode) {
@@ -226,7 +233,7 @@ final class Camera {
             main);
         extra = jpeg.getSurface();
       } else if (mode == 1) {
-        movie = link.queue.begin("mp4");
+        movie = link.begin("mp4");
         recorder = new MediaRecorder();
         recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE);
         recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
@@ -448,7 +455,7 @@ final class Camera {
             link.message("Stop current mode first");
             return;
           }
-          if (!rec && !streaming() && !link.connected) {
+          if (!rec && !streaming() && !link.connected()) {
             link.message("Connect to Linux first");
             return;
           }
@@ -553,7 +560,7 @@ final class Camera {
   }
 
   private void shoot(String action) throws Exception {
-    Spool.Item item = link.queue.begin("jpg");
+    Spool.Item item = link.begin("jpg");
     still = item;
     link.arm(item, action);
     try {

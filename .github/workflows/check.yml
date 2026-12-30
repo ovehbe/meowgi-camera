@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Reclaim unused SDK space on the disposable GitHub-hosted runner
         if: runner.environment == 'github-hosted'
         run: |
@@ -20,6 +22,9 @@ jobs:
       - name: Android platform, build tools and packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          mkdir -p build/legacy
+          git archive 2bf48a154de36aae8e1207412bcdad4ab8dfd634 android | tar -x -C build/legacy
+          build/legacy/android/build.sh
           android/build.sh
           linux/build.sh
       - name: Install Linux package and test tools

@@ -185,13 +185,14 @@ class Store:
                         (identifier(session), identifier(device)),
                     )
                 ]
-            return [
-                dict(i)
-                for i in self.db.execute(
-                    "SELECT * FROM media WHERE done>0 ORDER BY taken DESC,done DESC LIMIT ?",
-                    (bounded(limit, 1, 10000),),
-                )
-            ]
+            sql = "SELECT * FROM media WHERE done>0"
+            params = []
+            if device:
+                sql += " AND device=?"
+                params.append(identifier(device))
+            sql += " ORDER BY taken DESC,done DESC LIMIT ?"
+            params.append(bounded(limit, 1, 10000))
+            return [dict(i) for i in self.db.execute(sql, params)]
 
     def groups(self):
         with self.lock:

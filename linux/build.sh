@@ -15,5 +15,5 @@ install -m644 linux/packaging/control "$stage/DEBIAN/"
 echo /etc/xdg/autostart/dev.meowgi.Camera.desktop > "$stage/DEBIAN/conffiles"
 find "$stage" -type d -exec chmod 755 {} +
 find "$stage" -exec touch -h --date="@$SOURCE_DATE_EPOCH" {} +
-dpkg-deb --build --root-owner-group -Zxz -z7 "$stage" dist/meowgi-camera_0.1.0-1_all.deb
-dpkg-deb --info dist/*.deb
+dpkg-deb --build --root-owner-group -Zxz -z7 "$stage" dist/meowgi-camera_0.2.0-1_all.deb
+dpkg-deb --info dist/meowgi-camera_0.2.0-1_all.deb

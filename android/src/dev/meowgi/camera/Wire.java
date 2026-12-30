@@ -109,6 +109,7 @@ final class Wire implements Closeable {
   static final class Peer {
     final String host, device, pin, token;
     final int port;
+    String computer = "";
 
     Peer(String h, int p, String d, String fingerprint, String credential) {
       host = h;
@@ -125,14 +126,17 @@ final class Wire implements Closeable {
 
     String pair(String name, String code) throws Exception {
       try (Wire w = connect()) {
-        return w.ask(
+        JSONObject reply =
+            w.ask(
                 new JSONObject()
                     .put("v", 1)
                     .put("lane", "pair")
                     .put("device", device)
                     .put("code", code)
-                    .put("name", name))
-            .getString("token");
+                    .put("name", name));
+        computer = reply.optString("computer", "").replaceAll("[^a-zA-Z0-9._-]", "");
+        if (computer.length() > 32) computer = computer.substring(0, 32);
+        return reply.getString("token");
       }
     }
 

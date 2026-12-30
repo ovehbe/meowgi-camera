@@ -114,8 +114,8 @@ final class Live {
             Wire current = null;
             try {
               status = "Connecting";
-              if (link.peer == null) break;
-              current = link.peer.open("live", rotation);
+              if (link.primary == null) break;
+              current = link.primary.peer.open("live", rotation);
               if (!active) break;
               link.sockets.add(current);
               synced = false;

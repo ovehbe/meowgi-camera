@@ -30,7 +30,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   TextureView texture;
   Guides guides;
   FrameLayout stage;
-  LinearLayout root;
+  FrameLayout root;
+  LinearLayout top, controls;
+  boolean clean;
   TextView status, queue, mode, note, shutter, record, light, session;
   View blink;
   OrientationEventListener angles;
@@ -78,7 +80,11 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
 
   TextView key(String text, String id, int size, boolean solid) {
     TextView t = label(text, size, solid ? INK : Color.WHITE);
-    GradientDrawable bg = shape(solid ? MINT : PANEL, solid ? 42 : 14);
+    t.setSingleLine(true);
+    t.setAutoSizeTextTypeUniformWithConfiguration(
+        Math.min(9, size), size, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+    t.setPadding(dp(3), 0, dp(3), 0);
+    GradientDrawable bg = shape(solid ? MINT : 0xb80b171c, solid ? 42 : 20);
     t.setBackground(
         new RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ffffff), bg, null));
     t.setOnClickListener(v -> action(id));
@@ -93,64 +99,79 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   }
 
   void layout() {
-    root = line(true);
-    root.setBackgroundColor(INK);
-    root.setPadding(dp(6), dp(3), dp(6), dp(6));
-    if (Build.VERSION.SDK_INT >= 35)
-      root.setOnApplyWindowInsetsListener(
-          (v, insets) -> {
-            android.graphics.Insets b =
-                insets.getInsets(
-                    WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-            root.setPadding(dp(6) + b.left, dp(3) + b.top, dp(6) + b.right, dp(6) + b.bottom);
-            return insets;
-          });
-    LinearLayout top = line(false);
-    status = key("Pair phone", "Connect", 12, false);
-    queue = key("Outbox", "Queue", 12, false);
-    add(top, status, 1.15f, 38);
-    add(top, queue, 1, 38);
-    add(top, key("•••", "Menu", 16, false), .5f, 38);
-    root.addView(top);
+
+    root = new FrameLayout(this);
+    root.setBackgroundColor(Color.BLACK);
     stage = new FrameLayout(this);
-    stage.setBackground(shape(Color.BLACK, 16));
-    stage.setClipToOutline(true);
+    root.addView(stage, new FrameLayout.LayoutParams(-1, -1));
     texture = new TextureView(this);
     texture.setSurfaceTextureListener(this);
     texture.setOnClickListener(v -> action("Focus"));
+    texture.setOnLongClickListener(
+        v -> {
+          clean = !clean;
+          chrome();
+          return true;
+        });
     stage.addView(texture);
     guides = new Guides();
     stage.addView(guides);
+    top = line(false);
+    top.setBackground(
+        new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x85030a0f, 0x00030a0f}));
+    status = key("Pair Linux", "Connect", 12, false);
+    queue = key("Outbox", "Queue", 12, false);
+    add(top, status, 1.18f, 38);
+    add(top, queue, 1, 38);
+    TextView menu = key("•••", "Menu", 16, false);
+    menu.setContentDescription("Camera menu");
+    add(top, menu, .5f, 38);
+    root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
     mode = label("", 12, Color.WHITE);
-    mode.setBackground(shape(0xa40b1417, 12));
-    mode.setPadding(dp(10), dp(5), dp(10), dp(5));
+    mode.setBackground(shape(0x9e0b1417, 18));
+    mode.setPadding(dp(11), dp(6), dp(11), dp(6));
+    mode.setOnClickListener(v -> toggleFrame());
+    mode.setOnLongClickListener(
+        v -> {
+          clean = !clean;
+          chrome();
+          return true;
+        });
     FrameLayout.LayoutParams badge =
         new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-    badge.topMargin = dp(8);
-    stage.addView(mode, badge);
+    mode.setMaxWidth(getResources().getDisplayMetrics().widthPixels - dp(16));
+    mode.setMaxLines(2);
+    root.addView(mode, badge);
     blink = new View(this);
     blink.setBackgroundColor(Color.WHITE);
     blink.setAlpha(0);
-    stage.addView(blink);
-    LinearLayout.LayoutParams flexible = new LinearLayout.LayoutParams(-1, 0, 1);
-    flexible.setMargins(dp(3), dp(7), dp(3), 0);
-    root.addView(stage, flexible);
+    stage.addView(blink, new FrameLayout.LayoutParams(-1, -1));
     stage.addOnLayoutChangeListener(
         (v, l, t, r, b, ol, ot, or, ob) -> {
           if (camera != null && (r - l != or - ol || b - t != ob - ot)) camera.resize();
         });
-    note = label("", 12, SUB);
+    controls = line(true);
+    controls.setBackground(
+        new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x00030a0f, 0x98030a0f}));
+    root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+    note = label("", 11, Color.WHITE);
     note.setSingleLine(true);
     note.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    root.addView(note, new LinearLayout.LayoutParams(-1, dp(28)));
+    note.setShadowLayer(4, 0, 1, Color.BLACK);
+    note.setBackground(shape(0x8a081114, 12));
+    note.setPadding(dp(9), 0, dp(9), 0);
+    controls.addView(note, new LinearLayout.LayoutParams(-2, dp(23)));
     LinearLayout tools = line(false);
+    tools.setPadding(0, dp(4), 0, 0);
     light = key("Light", "Torch", 12, false);
     session = key("Session", "Session", 12, false);
     add(tools, light, 1.2f, 38);
     add(tools, key("−", "ZoomOut", 20, false), .75f, 38);
     add(tools, key("+", "ZoomIn", 20, false), .75f, 38);
     add(tools, session, 1.5f, 38);
-    root.addView(tools);
+    controls.addView(tools);
     LinearLayout bottom = line(false);
     bottom.setPadding(0, dp(7), 0, 0);
     record = key("Video", "Record", 13, false);
@@ -165,8 +186,75 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     add(bottom, record, 1, 48);
     add(bottom, shutter, 1.55f, 57);
     add(bottom, key("Copy", "CaptureCopy", 13, false), 1, 48);
-    root.addView(bottom);
+    controls.addView(bottom);
+    safe(0, 0, 0, 0);
+    root.setOnApplyWindowInsetsListener(
+        (v, insets) -> {
+          int l = 0, t = 0, r = 0, b = 0;
+          if (Build.VERSION.SDK_INT >= 28 && insets.getDisplayCutout() != null) {
+            DisplayCutout d = insets.getDisplayCutout();
+            l = d.getSafeInsetLeft();
+            t = d.getSafeInsetTop();
+            r = d.getSafeInsetRight();
+            b = d.getSafeInsetBottom();
+          }
+          safe(l, t, r, b);
+          return insets;
+        });
     setContentView(root);
+  }
+
+  int insetTop;
+
+  void safe(int l, int t, int r, int b) {
+    insetTop = t;
+    top.setPadding(l + dp(5), t + dp(6), r + dp(5), dp(7));
+    controls.setPadding(l + dp(6), 0, r + dp(6), b + dp(8));
+    chrome();
+  }
+
+  void chrome() {
+    top.setVisibility(clean ? View.GONE : View.VISIBLE);
+    controls.setVisibility(clean ? View.GONE : View.VISIBLE);
+    FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) mode.getLayoutParams();
+    p.topMargin = insetTop + dp(clean ? 6 : 50);
+    mode.setLayoutParams(p);
+    render();
+  }
+
+  void toggleFrame() {
+    boolean fit = !link.prefs.getBoolean("fit", false);
+    link.prefs.edit().putBoolean("fit", fit).apply();
+    camera.resize();
+    link.message(fit ? "Full frame · all edges visible" : "Fill screen · preview crop only");
+    render();
+  }
+
+  void immersive() {
+    if (Build.VERSION.SDK_INT >= 30) {
+      getWindow().setDecorFitsSystemWindows(false);
+      WindowInsetsController c = getWindow().getInsetsController();
+      if (c != null) {
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        c.hide(WindowInsets.Type.systemBars());
+      }
+    } else {
+      getWindow()
+          .getDecorView()
+          .setSystemUiVisibility(
+              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                  | View.SYSTEM_UI_FLAG_FULLSCREEN
+                  | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                  | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                  | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                  | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+    }
+  }
+
+  @Override
+  public void onWindowFocusChanged(boolean focus) {
+    super.onWindowFocusChanged(focus);
+    if (focus && root != null) immersive();
   }
 
   // Avoid emitting a stream of redundant accessibility events on an idle viewfinder.
@@ -180,8 +268,8 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
 
   void render() {
     Spool q = link.queue;
-    display(status, link.peer == null ? "Pair Linux" : link.connected ? "●  Online" : "○  Offline");
-    color(status, link.connected ? MINT : SUB);
+    display(status, link.status());
+    color(status, link.connected() ? MINT : SUB);
     display(
         queue,
         q.interrupted() > 0
@@ -190,27 +278,35 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     display(session, q.active() ? "End  ·  " + q.count() : "Session");
     color(session, q.active() ? MINT : Color.WHITE);
     color(light, camera.torch ? MINT : Color.WHITE);
-    display(mode, countdown > 0 ? "Timer   " + countdown : camera.mode());
+    display(
+        mode,
+        countdown > 0
+            ? "Timer   " + countdown
+            : (clean
+                    && !camera.streaming()
+                    && !camera.video()
+                    && SystemClock.elapsedRealtime() < link.noticeUntil)
+                ? link.notice
+                : camera.mode() + (link.prefs.getBoolean("fit", false) ? "  ·  Fit" : ""));
     color(mode, camera.video() || camera.streaming() ? RED : Color.WHITE);
     display(
         shutter,
         camera.streaming()
             ? "End live"
-            : camera.video() ? "Stop" : q.active() ? "Capture" : link.connected ? "Paste" : "Save");
+            : camera.video()
+                ? "Stop"
+                : q.active() ? "Capture" : link.connected() ? "Paste" : "Save");
     display(record, camera.video() ? "Stop" : "Video");
     color(record, camera.video() ? RED : Color.WHITE);
-    String info = link.videoProgress;
-    if (info.isEmpty())
-      info =
-          q.active()
-              ? "Session  ·  " + q.count() + " saved  ·  originals only"
-              : link.peer == null
-                  ? "Tap Pair Linux  ·  capture offline anytime"
-                  : link.error.isEmpty()
-                      ? (link.connected
-                          ? "Tap to focus  ·  hold shutter to save"
-                          : "Waiting for Linux  ·  saving locally")
-                      : link.error;
+
+    String info =
+        !link.galleryError.isEmpty()
+            ? link.detail()
+            : q.active()
+                ? "Session  ·  " + q.count() + " saved  ·  originals only"
+                : camera.video()
+                    ? "Recording on phone"
+                    : camera.streaming() ? "Live to primary PC" : link.detail();
     display(note, SystemClock.elapsedRealtime() < link.noticeUntil ? link.notice : info);
   }
 
@@ -231,17 +327,33 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             camera.orientation(a);
           }
         };
-    layout();
-    if (getResources().getConfiguration().screenHeightDp < 520) {
-      getWindow()
-          .getDecorView()
-          .setSystemUiVisibility(
-              View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                  | View.SYSTEM_UI_FLAG_FULLSCREEN
-                  | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
+
+    if (Build.VERSION.SDK_INT >= 28) {
+      WindowManager.LayoutParams params = getWindow().getAttributes();
+      params.layoutInDisplayCutoutMode =
+          Build.VERSION.SDK_INT >= 30
+              ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+              : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+      getWindow().setAttributes(params);
     }
-    if (!allowed()) requestPermissions(new String[] {Manifest.permission.CAMERA}, 77);
+    layout();
+    immersive();
+    if (!allowed() || legacyStorageRequired()) permissions();
     shortcuts();
+  }
+
+  boolean legacyStorageRequired() {
+    return Build.VERSION.SDK_INT < 29
+        && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            != PackageManager.PERMISSION_GRANTED;
+  }
+
+  void permissions() {
+    requestPermissions(
+        legacyStorageRequired()
+            ? new String[] {Manifest.permission.CAMERA, Manifest.permission.WRITE_EXTERNAL_STORAGE}
+            : new String[] {Manifest.permission.CAMERA},
+        77);
   }
 
   boolean allowed() {
@@ -251,6 +363,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   @Override
   public void onRequestPermissionsResult(int request, String[] p, int[] results) {
     super.onRequestPermissionsResult(request, p, results);
+    link.publish();
     if (allowed()) camera.open();
     else camera.state = "Tap to allow camera";
   }
@@ -393,7 +506,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
           link.message(
               link.queue.size() == 0
                   ? "All delivered"
-                  : link.connected ? "Sending originals" : "Queued for Linux");
+                  : link.connected() ? "Sending originals" : "Queued for Linux");
           break;
         default:
           if (!allowed()) {
@@ -425,6 +538,8 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   void menu(boolean pin) {
     List<String> names = new ArrayList<>(Arrays.asList(Actions.LABELS));
     if (!pin) {
+      names.add(0, link.prefs.getBoolean("fit", false) ? "Fill screen" : "Show full frame");
+      names.add(1, "Computers");
       names.add("Pin an action to home screen");
       names.add(
           link.prefs.getBoolean("small", false)
@@ -437,6 +552,17 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             .setItems(
                 names.toArray(new String[0]),
                 (d, n) -> {
+                  if (!pin) {
+                    if (n == 0) {
+                      toggleFrame();
+                      return;
+                    }
+                    if (n == 1) {
+                      connection();
+                      return;
+                    }
+                    n -= 2;
+                  }
                   if (n == Actions.IDS.length) {
                     menu(true);
                     return;
@@ -485,7 +611,12 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         .append(" pending · ")
         .append(link.queue.dir.getUsableSpace() / 1048576)
         .append(" MB free\n");
-    if (!link.error.isEmpty()) text.append(link.error).append('\n');
+    text.append("Phone gallery · ").append(link.queue.galleryCount()).append(" pending\n");
+    if (!link.galleryError.isEmpty()) text.append(link.galleryError).append("\n");
+    for (Link.Target t : link.targets)
+      text.append(t.label()).append(" · ").append(t.pending()).append(" pending\n");
+    if (link.queue.unassigned() > 0)
+      text.append(link.queue.unassigned()).append(" waiting for first PC\n");
     int n = 0;
     for (Spool.Item i : link.queue.list()) {
       if (++n > 50) {
@@ -509,6 +640,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
             .setPositiveButton(
                 "Retry",
                 (d, which) -> {
+                  if (legacyStorageRequired()) permissions();
                   link.restart();
                   link.schedule();
                 })
@@ -569,33 +701,122 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
         });
   }
 
+  interface Setting {
+    void apply() throws Exception;
+  }
+
+  void setting(Setting setting) {
+    try {
+      setting.apply();
+      render();
+    } catch (Exception e) {
+      link.message(Link.shortError(e));
+    }
+  }
+
   void connection() {
-    if (camera.streaming() || camera.video()) {
-      link.message("Stop video first");
+    if (camera.streaming() || camera.video() || camera.busy()) {
+      link.message("Finish capture first");
       return;
     }
-    if (link.peer == null) {
+    if (link.primary == null) {
       find();
       return;
     }
-    String id = formatPin(link.peer.pin);
+    ArrayList<Link.Target> all = new ArrayList<>(link.targets);
+    List<String> choices = new ArrayList<>();
+    choices.add("＋  Add computer");
+    for (Link.Target t : all) {
+      String role = t == link.primary ? "Primary" : t.receive ? "Mirror" : "Paired";
+      choices.add(
+          t.label()
+              + "  ·  "
+              + role
+              + "\n"
+              + (t.connected ? "Online" : "Offline")
+              + "  ·  "
+              + t.pending()
+              + " queued  ·  "
+              + t.peer.pin.substring(0, 4));
+    }
     show(
         new AlertDialog.Builder(this)
-            .setTitle("Paired computer")
-            .setMessage(
-                link.peer.host
-                    + "\n"
-                    + id
-                    + "\n\n"
-                    + "Forgetting keeps pending captures on this phone. A new computer will receive"
-                    + " them.")
+            .setTitle("Computers")
+            .setItems(
+                choices.toArray(new String[0]),
+                (d, i) -> {
+                  if (i == 0) find();
+                  else computer(all.get(i - 1));
+                })
+            .setNegativeButton("Close", null));
+  }
+
+  void computer(Link.Target t) {
+    boolean primary = t == link.primary;
+    List<String> ops = new ArrayList<>();
+    if (!primary) {
+      ops.add("Make primary");
+      ops.add(t.receive ? "Stop mirroring new captures" : "Mirror new captures");
+    }
+    ops.add("Reconnect");
+    ops.add("Forget this computer");
+    String title = (t.name.isEmpty() ? "" : t.name + "  ·  ") + t.peer.host;
+    LinearLayout header = line(true);
+    header.setPadding(dp(8), dp(12), dp(8), dp(6));
+    header.addView(label(title, 16, Color.WHITE));
+    header.addView(label(formatPin(t.peer.pin), 12, MINT));
+    header.addView(
+        label(
+            primary
+                ? "Receives originals, clipboard actions and webcam"
+                : t.receive ? "Receives originals only" : "Connected without new transfers",
+            12,
+            SUB));
+    if (!t.error.isEmpty()) header.addView(label(t.error, 12, RED));
+    show(
+        new AlertDialog.Builder(this)
+            .setCustomTitle(header)
             .setNegativeButton("Close", null)
-            .setPositiveButton("Reconnect", (d, n) -> link.restart())
-            .setNeutralButton(
-                "Forget",
+            .setItems(
+                ops.toArray(new String[0]),
                 (d, n) -> {
-                  link.forget();
-                  link.message("Computer removed");
+                  if (!primary && n == 0) {
+                    show(
+                        new AlertDialog.Builder(this)
+                            .setTitle("Use " + t.label() + " as primary?")
+                            .setMessage(
+                                "Copy, paste and webcam will go here. The previous primary will"
+                                    + " keep receiving originals until you stop mirroring.")
+                            .setPositiveButton("Switch", (a, b) -> setting(() -> link.select(t)))
+                            .setNegativeButton("Cancel", null));
+                    return;
+                  }
+                  if (!primary && n == 1) {
+                    setting(() -> link.receive(t, !t.receive));
+                    return;
+                  }
+                  if (n == ops.size() - 2) {
+                    t.restart();
+                    return;
+                  }
+                  String next = "";
+                  if (primary)
+                    for (Link.Target other : link.targets)
+                      if (other != t) {
+                        next = " " + other.label() + " will become primary.";
+                        break;
+                      }
+                  show(
+                      new AlertDialog.Builder(this)
+                          .setTitle("Forget " + t.label() + "?")
+                          .setMessage(
+                              "Cancel "
+                                  + t.pending()
+                                  + " pending transfers to this PC. Phone gallery copies and other"
+                                  + " computers are unaffected."
+                                  + next)
+                          .setPositiveButton("Forget", (a, b) -> setting(() -> link.forget(t)))
+                          .setNegativeButton("Cancel", null));
                 }));
   }
 
@@ -677,7 +898,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                             String ip = service.getHost().getHostAddress();
                             found.setText(service.getServiceName() + " · " + ip);
                             found.setOnClickListener(v -> address.setText(ip));
-                            if (address.length() == 0) address.setText(ip);
+                            if (address.length() == 0
+                                && !address.isFocused()
+                                && link.primary == null) address.setText(ip);
                           });
                     }
                   });
@@ -718,7 +941,11 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     code.setHint("8 digits");
     code.setGravity(Gravity.CENTER);
     String pending =
-        link.queue.size() > 0 ? "\n" + link.queue.size() + " pending files will be sent." : "";
+        link.primary != null
+            ? "\nAdditional PCs receive new originals only."
+            : link.queue.unassigned() > 0
+                ? "\n" + link.queue.unassigned() + " pending files will be sent."
+                : "";
     AlertDialog dialog =
         show(
             new AlertDialog.Builder(this)

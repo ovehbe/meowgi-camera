@@ -10,21 +10,21 @@ public final class DeliveryJob extends JobService {
   @Override
   public boolean onStartJob(JobParameters job) {
     link = (Link) getApplication();
-    if (link.queue == null || link.peer == null || link.queue.size() == 0) return false;
+    if (!link.pendingWork()) return false;
     link.jobUntil = SystemClock.elapsedRealtime() + 8 * 60000;
+    link.publish();
     link.signal();
     long start = SystemClock.elapsedRealtime();
     handler.postDelayed(
         new Runnable() {
           public void run() {
             long now = SystemClock.elapsedRealtime();
-            if (link.queue.size() == 0
-                || link.peer == null
+            if (!link.pendingWork()
                 || now >= link.jobUntil
-                || (!link.connected && now - start > 25000)) {
+                || (link.online() == 0 && now - start > 25000)) {
               link.jobUntil = 0;
               link.signal();
-              jobFinished(job, link.queue.size() > 0 && link.peer != null);
+              jobFinished(job, link.pendingWork());
             } else handler.postDelayed(this, 1500);
           }
         },

@@ -76,6 +76,42 @@ class ReceiverTest(unittest.TestCase):
             return result["offset"], recv(s)
         return None, result
 
+    def test_two_phones_online_same_session_name(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from meowgi.api import API
+        first = self.dev
+        control1, _ = self.connect("control")
+        lane1, _ = self.connect("photo")
+        self.dev = uuid.uuid4().hex
+        _, identity = self.connect("pair", code=self.r.open_pairing(), name="F22 Pro")
+        self.token = identity["token"]
+        self.assertTrue(identity["computer"])
+        control2, _ = self.connect("control")
+        lane2, _ = self.connect("photo")
+        api = API(self.r, None)
+        status = api.run({"op": "status"})
+        self.assertEqual(set(status["connected"]), {first, self.dev})
+        self.assertNotIn(self.token, str(status))
+        session = uuid.uuid4().hex
+
+        def submit(lane):
+            m = self.meta(session=session, seq=1, stamp="2026-12-30_15-00-00")
+            send(lane, **m)
+            self.assertEqual(recv(lane)["offset"], 0)
+            lane.sendall(self.image)
+            self.assertEqual(recv(lane)["stored"], m["id"])
+            return m["id"]
+
+        with ThreadPoolExecutor(2) as pool:
+            one, two = list(pool.map(submit, [lane1, lane2]))
+        self.assertEqual([v["id"] for v in api.run({"op":"recent", "device": first})], [one])
+        self.assertEqual([v["id"] for v in self.r.store.items(device=self.dev)], [two])
+        self.assertEqual(len({v["folder"] for v in self.r.store.groups()}), 2)
+        self.r.forget(first)
+        send(control2, op="ping", pending=0)
+        self.assertTrue(recv(control2)["ok"])
+        self.assertIn(self.dev, api.run({"op":"status"})["connected"])
+
     def test_single_use_code_wrong_token_and_forget(self):
         self.assertFalse(self.connect("pair", code=self.code)[1]["ok"])
         good = self.token

@@ -163,6 +163,7 @@ class Receiver:
     def forget(self, device):
         with self.lock:
             self.cfg["devices"].pop(device, None)
+            self.change += 1
             self.save()
             for s, d in list(self.clients.items()):
                 if d == device:
@@ -239,7 +240,8 @@ class Receiver:
                     "name": str(hello.get("name", "Phone"))[:48],
                 }
                 self.save()
-                send(s, ok=True, token=token)
+                self.change += 1
+                send(s, ok=True, token=token, computer=socket.gethostname()[:32])
                 return
             info = self.cfg["devices"].get(device)
             if not info or not secrets.compare_digest(

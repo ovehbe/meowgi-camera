@@ -1,5 +1,6 @@
 """Android 12 emulator hardware smoke test. Run only on a fresh test AVD."""
 
+from collections import Counter
 import os
 import re
 import subprocess
@@ -61,11 +62,36 @@ def tap(value):
     raise RuntimeError("Could not find " + value)
 
 
+def dcim():
+    names = adb("shell", "ls -1 '/sdcard/DCIM/Meowgi Camera' 2>/dev/null || true")
+    return [name for name in names.splitlines() if re.fullmatch(r"(IMG|VID)_[a-zA-Z0-9_]+\.(jpg|mp4)",name)]
+
+
+def pair(pc, address):
+    code = pc.open_pairing()
+    tap("android.widget.EditText")
+    adb("shell", "input", "text", address)
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    screen("address")
+    tap("Check ID")
+    time.sleep(2)
+    # The test must verify the ID shown to a real user before sending the PIN.
+    assert any(pc.pin[:20] in n.get("text", "").replace(" ", "").lower() for n in nodes())
+    tap("android.widget.EditText")
+    adb("shell", "input", "text", code)
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    tap("Pair")
+
+
 def test(root):
     global receiver
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
-    adb("install", "-g", str(next(Path("dist").glob("*.apk"))))
+    latest = "dist/meowgi-camera-0.2.0.apk"
+    legacy = Path("build/legacy/dist/meowgi-camera-0.1.0.apk")
+    adb("install", "-g", str(legacy) if legacy.exists() else latest)
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
     adb("shell", "wm", "size", "640x960")
     adb("shell", "wm", "density", "320")
@@ -78,34 +104,36 @@ def test(root):
     action("CaptureSave")
     time.sleep(3)
     adb("shell", "am", "force-stop", PACKAGE)
+    if legacy.exists():
+        assert "Success" in adb("install", "-r", latest)
+        print("Updated 0.1.0 with offline session item in place", flush=True)
     action("MainActivity")
     time.sleep(4)
+    screen("portrait")
     action("CaptureCopy")
     time.sleep(3)
     action("Session")
     screen("offline")
-    code = receiver.open_pairing()
+    wait(lambda: len(dcim()) == 2)
     tap("Pair Linux")
-    tap("android.widget.EditText")
-    adb("shell", "input", "text", "10.0.2.2")
-    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    screen("address")
-    tap("Check ID")
-    time.sleep(2)
-    # The test must verify the ID shown to a real user before sending the PIN.
-    assert any(receiver.pin[:20] in n.get("text", "").replace(" ", "").lower() for n in nodes())
-    tap("android.widget.EditText")
-    adb("shell", "input", "text", code)
-    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
-    tap("Pair")
+    pair(receiver, "10.0.2.2")
     wait(lambda: len(receiver.store.items()) >= 2, 35)
     group = receiver.store.groups()[0]
     assert group["n"] == 2
     assert sorted(p.name for p in Path(group["folder"]).glob("*.jpg")) == ["001.jpg", "002.jpg"]
+    # A separate Linux identity via the emulator loopback, no app test hooks.
+    mirror = Receiver(root / "mirror", FakeDesktop(), root / "copies")
+    mport = mirror.start("127.0.0.1", 0)
+    adb("reverse", "tcp:47437", f"tcp:{mport}")
+    action("Connect")
+    screen("computers")
+    tap("＋  Add computer")
+    pair(mirror, "127.0.0.1")
+    wait(lambda: bool(mirror.online) and bool(receiver.online))
     action("CapturePaste")
     wait(lambda: len(receiver.store.items()) == 3)
+    wait(lambda: len(mirror.store.items()) == 1)
+    assert mirror.store.items()[0]["id"] == receiver.store.items()[0]["id"]
     screen("paired")
     action("Record")
     time.sleep(5)
@@ -117,6 +145,27 @@ def test(root):
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height", str(video)],
         check=True,
     )
+    wait(lambda: len(mirror.store.items()) == 2 and len(dcim()) == 4, 45)
+    assert {r["sha"] for r in mirror.store.items()} == {r["sha"] for r in receiver.store.items() if not r["sid"]}
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "wm", "size", "720x720")
+    action("MainActivity")
+    wait(lambda: bool(mirror.online) and bool(receiver.online))
+    time.sleep(4)
+    screen("square")
+    assert len(dcim()) == 4
+    local = Counter(adb("shell", "sha256sum '/sdcard/DCIM/Meowgi Camera/"+f+"'").split()[0] for f in dcim())
+    assert local == Counter(r["sha"] for r in receiver.store.items())
+    for kind in ("images", "video"):
+        found = adb("shell", "content", "query", "--uri", "content://media/external/"+kind+"/media",
+                    "--projection", "_display_name:is_pending")
+        relevant = [f for f in dcim() if f.endswith(".jpg" if kind=="images" else ".mp4")]
+        assert all(any(f in line and "is_pending=0" in line for line in found.splitlines()) for f in relevant)
+    print("PASS: MediaStore JPEG + MP4 originals match Linux after restart, two simultaneous receivers",flush=True)
+    adb("shell","input","swipe","360","335","360","335","950")
+    time.sleep(.5)
+    screen("square-clean")
+    adb("shell","input","swipe","360","335","360","335","950")
     if os.getenv("MEOWGI_TEST_CAMERA"):
         action("Webcam")
         wait(lambda: bool(receiver.live))

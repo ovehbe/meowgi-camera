@@ -231,8 +231,11 @@ class Window:
     def tick(self):
         r = self.r
         connected = dict(r.online.copy().values())
+        devices = r.cfg["devices"].copy()
+        self.pair_button.set_label("Add phone" if devices else "Pair phone")
         title = (
-            "Webcam active"
+            "Webcam · " + devices.get(r.live, {}).get("name", "Phone")
+            + (f"   ·   {len(connected)} phones online" if len(connected) > 1 else "")
             if r.live
             else (
                 ", ".join(r.cfg["devices"].get(d, {}).get("name", "Phone") for d in connected)
@@ -241,7 +244,15 @@ class Window:
             if connected
             else "Waiting for your phone"
         )
+        if len(connected) > 1 and not r.live:
+            title = f"{len(connected)} phones connected"
         self.title.set_text(title[:66])
+        peers = [
+            f"{devices.get(device, {}).get('name', 'Phone')} · {device[:6]}   /   {count} queued"
+            for device, count in connected.items()
+        ]
+        self.title.set_tooltip_text("\n".join(peers) or "No phones online")
+        self.detail.set_tooltip_text("\n".join(peers) or None)
         self.title.get_style_context().add_class(
             "connected"
         ) if connected else self.title.get_style_context().remove_class("connected")
@@ -251,7 +262,9 @@ class Window:
         self.detail.set_text(
             progress
             or (
-                f"{sum(connected.values())} queued   ·   Encrypted LAN"
+                "    /    ".join(peers)
+                if len(connected) > 1
+                else f"{sum(connected.values())} queued   ·   Encrypted LAN"
                 if connected
                 else (
                     "Paired phones reconnect automatically"
@@ -272,9 +285,12 @@ class Window:
             self.changing = True
             self.filter.remove_all()
             self.filter.append("all", "Recent captures")
+            for device, info in devices.items():
+                self.filter.append(device, f"{info['name'][:18]} · {device[:6]}")
             for group in r.store.groups():
                 self.filter.append(
                     group["device"] + group["sid"], Path(group["folder"]).name + f"   ({group['n']})"
+                    + (" · " + group["device"][:6] if len(devices) > 1 else "")
                 )
             if not self.filter.set_active_id(current or "all"):
                 self.filter.set_active(0)
@@ -285,10 +301,13 @@ class Window:
     def refresh(self):
         if self.changing:
             return
-        active = self.filter.get_active_id()
+        active = self.filter.get_active_id() or "all"
+        devices = self.r.cfg["devices"].copy()
         rows = (
             self.r.store.items()
             if active == "all"
+            else self.r.store.items(device=active)
+            if len(active) == 32
             else self.r.store.items(session=active[32:], device=active[:32])
         )
         selected = set(self.selected())
@@ -325,8 +344,13 @@ class Window:
                     Gtk.STOCK_MEDIA_PLAY if path.exists() else Gtk.STOCK_MISSING_IMAGE,
                     Gtk.IconSize.DIALOG,
                 )
+            dev = row["device"]
+            name = devices.get(dev, {}).get("name", "Phone")
+            if active == "all" and len(devices) > 1:
+                title += " · " + name[:11]
+            tip = f"{name} · {dev[:6]}\n{path}"
             it = self.model.append(
-                [pix, title + "\n" + when, str(path), GLib.markup_escape_text(str(path))]
+                [pix, title + "\n" + when, str(path), GLib.markup_escape_text(tip)]
             )
             if path in selected:
                 self.grid.select_path(self.model.get_path(it))
@@ -410,7 +434,7 @@ class Window:
             files[0].parent
             if files
             else Path(self.model[0][2]).parent
-            if active != "all" and len(self.model)
+            if active and len(active) == 64 and len(self.model)
             else self.r.store.root
         )
 

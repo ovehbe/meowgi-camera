@@ -68,6 +68,7 @@ class API:
         if cmd == "status":
             return dict(
                 connected=dict(r.online.copy().values()),
+                phones={d: info["name"] for d, info in r.cfg["devices"].copy().items()},
                 live=r.live,
                 root=str(r.store.root),
                 transfers=list(r.store.progress.copy().values()),
@@ -76,7 +77,7 @@ class API:
         if cmd == "sessions":
             return r.store.groups()
         if cmd == "recent":
-            return r.store.items(m.get("limit", 20))
+            return r.store.items(m.get("limit", 20), device=m.get("device", ""))
         if cmd == "session":
             return r.store.items(session=identifier(m["id"]), device=identifier(m["device"]))
         if cmd == "copy":
@@ -96,7 +97,9 @@ def cli():
     sub = p.add_subparsers(dest="op", required=True)
     for c in ("status", "sessions", "show"):
         sub.add_parser(c)
-    sub.add_parser("recent").add_argument("--limit", type=int, default=20)
+    recent = sub.add_parser("recent")
+    recent.add_argument("--limit", type=int, default=20)
+    recent.add_argument("--device", default="")
     copy = sub.add_parser("copy")
     copy.add_argument("ids", nargs="*")
     copy.add_argument("--files", action="store_true")

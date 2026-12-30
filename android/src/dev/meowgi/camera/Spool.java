@@ -5,6 +5,7 @@ import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** A ticket exists before capture. Only finalized byte streams leave the phone. */
@@ -24,10 +25,24 @@ final class Spool {
     final JSONObject meta;
     final File draft, bytes, info;
     final long start;
+    // Private delivery state is kept out of the wire metadata.
+    private final Set<String> due = new LinkedHashSet<>();
+    private boolean waiting = true, published;
+    private String uri = "";
+    private JSONObject offer;
 
     Item(File dir, JSONObject data, long ns) throws Exception {
       start = ns;
       meta = data;
+      JSONObject local = data.optJSONObject("_delivery");
+      data.remove("_delivery");
+      if (local != null) {
+        waiting = local.getBoolean("waiting");
+        published = local.getBoolean("gallery");
+        uri = local.optString("uri", "");
+        JSONArray a = local.getJSONArray("to");
+        for (int n = 0; n < a.length(); n++) due.add(a.getString(n));
+      }
       id = data.getString("id");
       ext = data.getString("ext");
       draft = new File(dir, id + ".writing");
@@ -35,8 +50,23 @@ final class Spool {
       info = new File(dir, id + ".json");
     }
 
-    void hash() throws Exception {
-      if (!meta.has("sha")) meta.put("size", bytes.length()).put("sha", Wire.digest(bytes));
+    synchronized JSONObject offer() throws Exception {
+      if (offer == null)
+        offer =
+            new JSONObject(meta.toString())
+                .put("size", bytes.length())
+                .put("sha", Wire.digest(bytes));
+      return offer;
+    }
+
+    JSONObject snapshot() throws Exception {
+      JSONObject state =
+          new JSONObject()
+              .put("to", new JSONArray(due))
+              .put("waiting", waiting)
+              .put("gallery", published)
+              .put("uri", uri);
+      return new JSONObject(meta.toString()).put("_delivery", state);
     }
   }
 
@@ -137,6 +167,10 @@ final class Spool {
   }
 
   synchronized Item begin(String ext) throws Exception {
+    return begin(ext, Collections.emptyList());
+  }
+
+  synchronized Item begin(String ext, Collection<String> computers) throws Exception {
     long start = System.nanoTime();
     if (dir.getUsableSpace() < 32L * 1024 * 1024) throw new IOException("Storage low");
     JSONObject data =
@@ -148,7 +182,9 @@ final class Spool {
             .put("seq", active() ? count() + 1 : 0)
             .put("stamp", session.optString("stamp", ""));
     Item i = new Item(dir, data, start);
-    write(i.info, data);
+    i.due.addAll(computers);
+    i.waiting = i.due.isEmpty();
+    write(i.info, i.snapshot());
     return i;
   }
 
@@ -176,10 +212,96 @@ final class Spool {
     }
   }
 
-  synchronized void ack(Item i) throws IOException {
-    if (!i.info.delete()) throw new IOException("Cannot mark delivered");
-    sync();
+  synchronized boolean needs(Item i, String pin) {
+    return pending.get(i.id) == i && i.due.contains(pin);
+  }
+
+  synchronized int countFor(String pin) {
+    int n = 0;
+    for (Item i : pending.values()) if (i.due.contains(pin)) n++;
+    return n;
+  }
+
+  synchronized int unassigned() {
+    int n = 0;
+    for (Item i : pending.values()) if (i.waiting) n++;
+    return n;
+  }
+
+  synchronized int galleryCount() {
+    int n = 0;
+    for (Item i : pending.values()) if (!i.published) n++;
+    return n;
+  }
+
+  synchronized List<Item> galleryQueue() {
+    List<Item> items = new ArrayList<>();
+    for (Item i : pending.values()) if (!i.published) items.add(i);
+    return items;
+  }
+
+  // A 0.1 item has no routing metadata. Bind it only to its original or first PC.
+  synchronized void reconcile(String primary, Set<String> trusted) throws Exception {
+    for (Item i : list()) {
+      if (i.waiting && primary != null) {
+        i.waiting = false;
+        i.due.add(primary);
+        try {
+          write(i.info, i.snapshot());
+        } catch (Exception e) {
+          i.waiting = true;
+          i.due.remove(primary);
+          throw e;
+        }
+      }
+      for (String pin : new ArrayList<>(i.due)) if (!trusted.contains(pin)) ack(i, pin);
+      retire(i);
+    }
+  }
+
+  synchronized String galleryUri(Item i) {
+    return i.uri;
+  }
+
+  synchronized void galleryUri(Item i, String value) throws Exception {
+    String before = i.uri;
+    i.uri = value;
+    try {
+      write(i.info, i.snapshot());
+    } catch (Exception e) {
+      i.uri = before;
+      throw e;
+    }
+  }
+
+  synchronized void published(Item i) throws Exception {
+    if (pending.get(i.id) != i || i.published) return;
+    i.published = true;
+    try {
+      write(i.info, i.snapshot());
+    } catch (Exception e) {
+      i.published = false;
+      throw e;
+    }
+    retire(i);
+  }
+
+  synchronized void ack(Item i, String pin) throws Exception {
+    if (pending.get(i.id) != i || !i.due.remove(pin)) return;
+    try {
+      write(i.info, i.snapshot());
+    } catch (Exception e) {
+      i.due.add(pin);
+      throw e;
+    }
+    retire(i);
+  }
+
+  private void retire(Item i) throws IOException {
+    if (pending.get(i.id) != i || !i.published || i.waiting || !i.due.isEmpty()) return;
+    if (!i.info.delete()) throw new IOException("Cannot clear queue item");
     pending.remove(i.id);
+    sync();
     i.bytes.delete();
   }
 }
