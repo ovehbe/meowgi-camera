@@ -1,0 +1,56 @@
+# Building Meowgi Camera
+
+The Android app uses Java, platform Camera2, MediaRecorder, MediaCodec, Android network service discovery and JobScheduler. It has no third-party runtime libraries. The Linux package contains Python sources and depends on distribution libraries. H.264 encoding and decoding use the operating systems' installed components. Source is MIT licensed. The Android SDK, Python, GTK, FFmpeg and other system packages retain their respective licenses.
+
+## Rebuild
+
+Use Linux with a JDK 17 or 21, Python 3.11 or newer, Android SDK command-line tools, platform 35 and Build Tools 35.0.0. Install SDK packages with your own accepted Android SDK terms. The Java compiler runs via its JDK module. No Gradle daemon or network dependency resolution runs during the app build.
+
+```sh
+export ANDROID_HOME="$HOME/Android/Sdk"
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+android/build.sh
+linux/build.sh
+(cd dist && sha256sum *.apk *.deb > SHA256SUMS)
+```
+
+The build scripts take optional `BT` and `ANDROID_JAR` overrides. Ubuntu needs `dpkg-dev`, `xz-utils` and a JDK for these commands. `android/generate.py` produces the manifest, action arrays and suggested mapping in `build/android`. Fixed ZIP timestamps and sorted classes stabilize Android inputs. The Debian build uses a fixed timestamp and root ownership metadata, with no superuser privileges needed to build. Exact package bytes depend on tool versions and the signing key.
+
+## Android upgrades
+
+The published private test APK uses a dedicated RSA key. Its certificate SHA-256 is
+
+```text
+1bf5aa5ba85e0876589e94938297a904aa2bb216a1b99bbef0a83c15c70ea5c6
+```
+
+Keep the private signing kit offline, outside the checkout. Neither the kit nor its password is in Git or the release. Preserve the package ID and certificate and increase `android:versionCode` for each upgrade. Also update the version names in both build scripts, manifest and Linux control file. The custom keystore must have alias `meowgi` and use the same password for the store and key.
+
+```sh
+export MEOWGI_KEYSTORE="$HOME/.local/private/meowgi/meowgi.p12"
+export MEOWGI_PASSWORD="$(cat "$HOME/.local/private/meowgi/password.txt")"
+android/build.sh
+unset MEOWGI_PASSWORD
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/*.apk
+```
+
+Without these variables the script creates or reuses a developer key under `$XDG_CONFIG_HOME/meowgi-camera` or `~/.config/meowgi-camera` with a standard development password. CI uses an ephemeral development key. Those builds cannot update the private test APK. If switching certificates without an Android signing lineage, export or deliver pending media before uninstalling. Use a separate, securely managed production key and distribution plan before public release.
+
+## Verification
+
+Use a clean machine or disposable VM for installation tests. Do not run the AVD script against a personal ADB session. It changes display settings and restarts the test app.
+
+```sh
+sudo apt install ./dist/*.deb xvfb python3-pil curl
+xvfb-run -a tests/installed.sh
+xvfb-run -a tests/run.sh
+```
+
+The second suite downloads one SHA-256-pinned JSON library for JVM tests. Android supplies its own JSON implementation at runtime. The GitHub Actions workflow also creates a disposable Android 12 x86_64 emulator with camera emulation. When DKMS is available it creates a temporary loopback camera on the hosted runner and tests reading a frame. Published packages contain no camera captures or test state.
+
+## API references
+
+- [Android Camera2 supported stream combinations](https://developer.android.com/reference/android/hardware/camera2/CameraDevice) and [JPEG orientation](https://developer.android.com/reference/android/hardware/camera2/CaptureResult#JPEG_ORIENTATION)
+- [Android media format settings](https://developer.android.com/reference/android/media/MediaFormat), [persisted jobs](https://developer.android.com/reference/android/app/job/JobInfo.Builder#setPersisted(boolean)) and [network discovery](https://developer.android.com/reference/android/net/nsd/NsdManager)
+- [Activity aliases](https://developer.android.com/guide/topics/manifest/activity-alias-element) and [Android app updates](https://developer.android.com/google/play/app-updates)
+- [GTK clipboard](https://docs.gtk.org/gtk3/class.Clipboard.html), [v4l2loopback](https://github.com/v4l2loopback/v4l2loopback) and [Ubuntu Secure Boot](https://wiki.ubuntu.com/UEFI/SecureBoot)

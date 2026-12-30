@@ -1,4 +1,7 @@
 name: Camera builds and tests
+concurrency:
+  group: camera-${{ github.ref }}
+  cancel-in-progress: true
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -8,6 +11,12 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v6
+      - name: Reclaim unused SDK space on the disposable GitHub-hosted runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          test "$ANDROID_HOME" = /usr/local/lib/android/sdk
+          sudo rm -rf -- "$ANDROID_HOME/ndk" "$ANDROID_HOME/cmake"
+          df -h "$HOME"
       - name: Android platform, build tools and packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
@@ -15,14 +24,16 @@ jobs:
           linux/build.sh
       - name: Install Linux package and test tools
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y ./dist/*.deb xvfb python3-pil
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=15 update -qq
+          sudo apt-get install -y ./dist/*.deb xvfb python3-pil sway
           command -v meowgictl
           meowgictl --help
       - name: Run transport, clipboard and storage tests
         run: |
           xvfb-run -a tests/installed.sh
           xvfb-run -a tests/run.sh
+      - name: Check Wayland clipboard under headless Sway
+        run: dbus-run-session -- tests/wayland.sh
       - name: Try a V4L2 loopback on this hosted runner
         if: ${{ !cancelled() }}
         run: tests/loopback.sh

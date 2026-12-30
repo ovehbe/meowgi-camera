@@ -10,125 +10,158 @@ import java.util.concurrent.*;
 
 /** Keep codec output separate from network back pressure. Drop through the next keyframe. */
 final class Live {
-    final Link link;
-    final ArrayBlockingQueue<byte[]> queue=new ArrayBlockingQueue<>(6);
-    private MediaCodec codec;
-    private Surface input;
-    private volatile boolean active, synced;
-    private volatile Wire wire;
-    private volatile byte[] config;
-    volatile String status="Starting";
-    private int rotation;
-    private HandlerThread encoder;
-    private final Runnable failed;
+  final Link link;
+  final ArrayBlockingQueue<byte[]> queue = new ArrayBlockingQueue<>(6);
+  private MediaCodec codec;
+  private Surface input;
+  private volatile boolean active, synced;
+  private volatile Wire wire;
+  private volatile byte[] config;
+  volatile String status = "Starting";
+  private int rotation;
+  private HandlerThread encoder;
+  private final Runnable failed;
 
-    Live(Link app,Runnable onError) { link=app;failed=onError; }
+  Live(Link app, Runnable onError) {
+    link = app;
+    failed = onError;
+  }
 
-    Surface prepare(Size size,int angle) throws Exception {
-        rotation=angle;
-        MediaFormat fmt=MediaFormat.createVideoFormat("video/avc",size.getWidth(),size.getHeight());
-        fmt.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
-        fmt.setInteger(MediaFormat.KEY_BIT_RATE, size.getHeight()>=720?3500000:1800000);
-        fmt.setInteger(MediaFormat.KEY_FRAME_RATE,30);
-        fmt.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL,1);
-        if(Build.VERSION.SDK_INT>=29) fmt.setInteger(MediaFormat.KEY_MAX_B_FRAMES,0);
-        codec=MediaCodec.createEncoderByType("video/avc");
-        encoder=new HandlerThread("AVC drain");
-        encoder.start();
-        codec.setCallback(new MediaCodec.Callback(){
-            @Override public void onInputBufferAvailable(MediaCodec c,int n) {}
-            @Override public void onError(MediaCodec c,MediaCodec.CodecException ex) {
-                if(active) new Handler(Looper.getMainLooper()).post(failed);
+  Surface prepare(Size size, int angle) throws Exception {
+    rotation = angle;
+    MediaFormat fmt = MediaFormat.createVideoFormat("video/avc", size.getWidth(), size.getHeight());
+    fmt.setInteger(
+        MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface);
+    fmt.setInteger(MediaFormat.KEY_BIT_RATE, size.getHeight() >= 720 ? 3500000 : 1800000);
+    fmt.setInteger(MediaFormat.KEY_FRAME_RATE, 30);
+    fmt.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+    if (Build.VERSION.SDK_INT >= 29) fmt.setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0);
+    codec = MediaCodec.createEncoderByType("video/avc");
+    encoder = new HandlerThread("AVC drain");
+    encoder.start();
+    codec.setCallback(
+        new MediaCodec.Callback() {
+          @Override
+          public void onInputBufferAvailable(MediaCodec c, int n) {}
+
+          @Override
+          public void onError(MediaCodec c, MediaCodec.CodecException ex) {
+            if (active) new Handler(Looper.getMainLooper()).post(failed);
+          }
+
+          @Override
+          public void onOutputFormatChanged(MediaCodec c, MediaFormat f) {
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            for (String k : new String[] {"csd-0", "csd-1"}) {
+              ByteBuffer b = f.getByteBuffer(k);
+              if (b != null) {
+                byte[] part = new byte[b.remaining()];
+                b.get(part);
+                bytes.write(part, 0, part.length);
+              }
             }
-            @Override public void onOutputFormatChanged(MediaCodec c,MediaFormat f) {
-                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-                for(String k:new String[]{"csd-0","csd-1"}) {
-                    ByteBuffer b=f.getByteBuffer(k);
-                    if(b!=null) {
-                        byte[] part=new byte[b.remaining()];
-                        b.get(part);
-                        bytes.write(part,0,part.length);
-                    }
+            if (bytes.size() > 0) config = bytes.toByteArray();
+          }
+
+          @Override
+          public void onOutputBufferAvailable(MediaCodec c, int n, MediaCodec.BufferInfo info) {
+            try {
+              if (!active || info.size == 0) return;
+              ByteBuffer b = c.getOutputBuffer(n);
+              if (b == null) return;
+              byte[] packet = new byte[info.size];
+              b.position(info.offset);
+              b.get(packet);
+              if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                config = packet;
+                return;
+              }
+              if (wire == null) return;
+              if ((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0) {
+                if (config != null) {
+                  byte[] full = new byte[config.length + packet.length];
+                  System.arraycopy(config, 0, full, 0, config.length);
+                  System.arraycopy(packet, 0, full, config.length, packet.length);
+                  packet = full;
                 }
-                if(bytes.size()>0) config=bytes.toByteArray();
+                synced = true;
+              }
+              if (synced && !queue.offer(packet)) {
+                synced = false;
+                queue.clear();
+              }
+            } catch (IllegalStateException ignored) {
+            } finally {
+              try {
+                c.releaseOutputBuffer(n, false);
+              } catch (IllegalStateException ignored) {
+              }
             }
-            @Override public void onOutputBufferAvailable(MediaCodec c,int n,MediaCodec.BufferInfo info) {
+          }
+        },
+        new Handler(encoder.getLooper()));
+    codec.configure(fmt, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+    input = codec.createInputSurface();
+    return input;
+  }
+
+  void start() {
+    active = true;
+    codec.start();
+    link.network.execute(
+        () -> {
+          while (active) {
+            Wire current = null;
+            try {
+              status = "Connecting";
+              if (link.peer == null) break;
+              current = link.peer.open("live", rotation);
+              if (!active) break;
+              link.sockets.add(current);
+              synced = false;
+              queue.clear();
+              wire = current;
+              Bundle b = new Bundle();
+              b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0);
+              codec.setParameters(b);
+              while (active) {
+                byte[] data = queue.poll(2400, TimeUnit.MILLISECONDS);
+                if (data == null) throw new IOException("Waiting for frames");
+                ScheduledFuture<?> timeout =
+                    Wire.TIMEOUTS.schedule(current::close, 2, TimeUnit.SECONDS);
                 try {
-                    if(!active || info.size==0) return;
-                    ByteBuffer b=c.getOutputBuffer(n);
-                    if(b==null) return;
-                    byte[] packet=new byte[info.size];
-                    b.position(info.offset);
-                    b.get(packet);
-                    if((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG)!=0) {
-                        config=packet;
-                        return;
-                    }
-                    if(wire==null) return;
-                    if((info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME)!=0) {
-                        if(config!=null) {
-                            byte[] full=new byte[config.length+packet.length];
-                            System.arraycopy(config,0,full,0,config.length);
-                            System.arraycopy(packet,0,full,config.length,packet.length);
-                            packet=full;
-                        }
-                        synced=true;
-                    }
-                    if(synced && !queue.offer(packet)) { synced=false;queue.clear(); }
-                } catch(IllegalStateException ignored) {
+                  current.out.write(data);
                 } finally {
-                    try { c.releaseOutputBuffer(n,false); } catch(IllegalStateException ignored) {}
+                  timeout.cancel(false);
                 }
+                status = "On air";
+              }
+            } catch (Exception e) {
+              status = Link.shortError(e);
+              if (active) SystemClock.sleep(1400);
+            } finally {
+              wire = null;
+              if (current != null) {
+                link.sockets.remove(current);
+                current.close();
+              }
             }
-        },new Handler(encoder.getLooper()));
-        codec.configure(fmt,null,null,MediaCodec.CONFIGURE_FLAG_ENCODE);
-        input=codec.createInputSurface();
-        return input;
-    }
-    void start() {
-        active=true;
-        codec.start();
-        link.network.execute(()->{
-            while(active) {
-                Wire current=null;
-                try {
-                    status="Connecting";
-                    if(link.peer==null) break;
-                    current=link.peer.open("live",rotation);
-                    if(!active) break;
-                    link.sockets.add(current);
-                    synced=false;
-                    queue.clear();
-                    wire=current;
-                    Bundle b=new Bundle();
-                    b.putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME,0);
-                    codec.setParameters(b);
-                    while(active) {
-                        byte[] data=queue.poll(2400,TimeUnit.MILLISECONDS);
-                        if(data==null) throw new IOException("Waiting for frames");
-                        ScheduledFuture<?> timeout=Wire.TIMEOUTS.schedule(current::close,2,TimeUnit.SECONDS);
-                        try { current.out.write(data); } finally { timeout.cancel(false); }
-                        status="On air";
-                    }
-                } catch(Exception e) {
-                    status=Link.shortError(e);
-                    if(active) SystemClock.sleep(1400);
-                } finally {
-                    wire=null;
-                    if(current!=null) { link.sockets.remove(current);current.close(); }
-                }
-            }
+          }
         });
+  }
+
+  void stop() {
+    active = false;
+    Wire w = wire;
+    if (w != null) link.network.execute(w::close);
+    if (codec != null) {
+      try {
+        codec.stop();
+      } catch (Exception ignored) {
+      }
+      codec.release();
     }
-    void stop() {
-        active=false;
-        Wire w=wire;
-        if(w!=null) link.network.execute(w::close);
-        if(codec!=null) {
-            try { codec.stop(); } catch(Exception ignored) {}
-            codec.release();
-        }
-        if(input!=null) input.release();
-        if(encoder!=null) encoder.quitSafely();
-    }
+    if (input != null) input.release();
+    if (encoder != null) encoder.quitSafely();
+  }
 }

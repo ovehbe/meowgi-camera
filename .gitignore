@@ -13,3 +13,4 @@ __pycache__/
 *.idsig
 .idea/
 local.properties
+.ruff_cache/
