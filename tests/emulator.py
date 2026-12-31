@@ -11,7 +11,7 @@ from pathlib import Path
 from meowgi.server import Receiver
 
 PACKAGE = "dev.meowgi.camera"
-LATEST = "dist/meowgi-camera-0.4.6.apk"
+LATEST = "dist/meowgi-camera-0.4.7.apk"
 
 
 class FakeDesktop:
@@ -122,7 +122,12 @@ def check_interrupted_hint(receiver):
     assert any(n.get("text") == review for n in nodes())
     overlays(True, False, False)
     tap(review)
-    assert any("Interrupted · " in n.get("text", "") for n in nodes())
+    assert any(n.get("text") == "1 interrupted capture" for n in nodes())
+    screen("review")
+    tap("Discard interrupted…")
+    screen("discard-confirm")
+    tap("Cancel")
+    assert any(n.get("text") == "1 interrupted capture" for n in nodes())
     tap("Close")
     settings("Show focus hint")
     overlays(True, False, True)
@@ -133,6 +138,17 @@ def check_interrupted_hint(receiver):
     assert len(receiver.store.items()) == 2
     print("PASS: focus hint follows its switch after interrupted recording with Review visible",
           flush=True)
+    tap(review)
+    tap("Discard interrupted…")
+    tap("Discard")
+    wait(lambda: any(n.get("text") == "Outbox" for n in nodes()))
+    adb("shell", "am", "force-stop", PACKAGE)
+    action("MainActivity")
+    wait(lambda: any(n.get("text") == "Paste" for n in nodes()))
+    assert any(n.get("text") == "Outbox" for n in nodes())
+    overlays(True, False, False)
+    assert dcim() == before and len(receiver.store.items()) == 2
+    print("PASS: Cancel kept the draft, Discard reset Review across restart and kept photos", flush=True)
 
 
 def dcim():
@@ -183,6 +199,25 @@ def initial_launcher():
     return original
 
 
+def set_home(component):
+    # On a fresh Android 14 image the role service can still be starting.
+    # Wait for the actual resolved activity, even if the command times out.
+    def selected():
+        return home_component() == component
+
+    for attempt in range(3):
+        try:
+            adb("shell", "cmd", "package", "set-home-activity", component)
+        except subprocess.CalledProcessError as error:
+            print("Home command:", error.output.decode(errors="replace").strip(), flush=True)
+        try:
+            wait(selected, 6)
+            return
+        except TimeoutError:
+            if attempt == 2:
+                raise AssertionError(f"Expected {component} as Home, got {home_component()}")
+
+
 def check_home(original):
     assert not home_component().startswith(PACKAGE + "/")
     tap("Camera menu")
@@ -190,8 +225,7 @@ def check_home(original):
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
     before = dcim()
     try:
-        adb("shell", "cmd", "package", "set-home-activity", PACKAGE + "/.MainActivity")
-        wait(lambda: home_component().startswith(PACKAGE + "/"))
+        set_home(PACKAGE + "/.MainActivity")
         adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS")
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
         wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
@@ -219,8 +253,7 @@ def check_home(original):
         wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
         assert dcim() == before
     finally:
-        adb("shell", "cmd", "package", "set-home-activity", original)
-    wait(lambda: home_component() == original)
+        set_home(original)
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
     wait(lambda: any(n.get("package") == original.split("/")[0] for n in nodes()))
     # Launchers enumerate MAIN/LAUNCHER icons and start the selected component

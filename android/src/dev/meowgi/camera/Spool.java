@@ -14,7 +14,7 @@ final class Spool {
   private final File state;
   private JSONObject session;
   private final Map<String, Item> pending = new LinkedHashMap<>();
-  private final Set<String> broken = new HashSet<>();
+  private final Set<String> broken = new LinkedHashSet<>();
 
   static String id() {
     return UUID.randomUUID().toString().replace("-", "");
@@ -103,6 +103,7 @@ final class Spool {
       if (n.endsWith(".json")) {
         try {
           Item i = new Item(dir, read(file), 0);
+          if (!file.equals(i.info)) throw new IOException("Mismatched capture ID");
           if (i.bytes.isFile()) {
             pending.put(i.id, i);
             if (!sid().isEmpty()
@@ -144,6 +145,32 @@ final class Spool {
 
   synchronized List<String> interruptedIds() {
     return new ArrayList<>(broken);
+  }
+
+  // Only remove the exact interrupted IDs shown at confirmation. A stale
+  // dialog must never discard newer failures or a finalized transfer.
+  synchronized int discardInterrupted(Collection<String> confirmed) throws IOException {
+    int removed = 0;
+    for (String id : confirmed) {
+      if (!broken.contains(id) || pending.containsKey(id) || !id.matches("[a-f0-9]{32}"))
+        continue;
+      Path base = dir.toPath();
+      // Unreadable metadata can also raise Review. Protect any completed file
+      // and its metadata even if it could not be loaded into pending.
+      if (!Files.notExists(base.resolve(id + ".media"), LinkOption.NOFOLLOW_LINKS)) continue;
+      try {
+        // Remove the partial data first. On a crash, startup can clean up a
+        // leftover empty ticket, whereas an orphaned draft would be invisible.
+        Files.deleteIfExists(base.resolve(id + ".writing"));
+        Files.deleteIfExists(base.resolve(id + ".json"));
+        broken.remove(id);
+        removed++;
+      } catch (IOException | SecurityException e) {
+        // Leave this item in Review and continue with the other confirmed IDs.
+      }
+    }
+    if (removed > 0) sync();
+    return removed;
   }
 
   synchronized List<Item> list() {

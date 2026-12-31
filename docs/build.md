@@ -12,7 +12,7 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 android/build.sh
 linux/build.sh
 cp keymapper/f22-pro/Meowgi-Camera-F22-Pro-Key-Mapper.zip dist/
-(cd dist && sha256sum meowgi-camera-0.4.6.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb Meowgi-Camera-F22-Pro-Key-Mapper.zip > SHA256SUMS)
+(cd dist && sha256sum meowgi-camera-0.4.7.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb Meowgi-Camera-F22-Pro-Key-Mapper.zip > SHA256SUMS)
 ```
 
 The Linux build produces a receiver and a separate webcam setup package. The Wingpanel module has its own build and follows its own version. It is unchanged since 0.3.0. The build scripts take optional `BT` and `ANDROID_JAR` overrides. Ubuntu needs `dpkg-dev`, `xz-utils` and a JDK for these commands. `android/generate.py` produces the manifest, action arrays and suggested mapping in `build/android`. Fixed ZIP timestamps and sorted classes stabilize Android inputs. The Debian build uses a fixed timestamp and root ownership metadata, with no superuser privileges needed to build. Exact package bytes depend on tool versions and the signing key.
@@ -31,7 +31,7 @@ linux/wingpanel/build.sh
 export XDG_DATA_DIRS="$PWD/build/wingpanel/deb/usr/share:$PWD/build/deb/usr/share:/usr/local/share:/usr/share"
 PYTHONPATH=linux dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/desktop.py
 cp keymapper/f22-pro/Meowgi-Camera-F22-Pro-Key-Mapper.zip dist/
-(cd dist && sha256sum meowgi-camera-0.4.6.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb meowgi-camera-wingpanel_0.3.0-1_amd64.deb Meowgi-Camera-F22-Pro-Key-Mapper.zip > SHA256SUMS)
+(cd dist && sha256sum meowgi-camera-0.4.7.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb meowgi-camera-wingpanel_0.3.0-1_amd64.deb Meowgi-Camera-F22-Pro-Key-Mapper.zip > SHA256SUMS)
 ```
 
 ## Android upgrades
@@ -49,7 +49,7 @@ export MEOWGI_KEYSTORE="$HOME/.local/private/meowgi/meowgi.p12"
 export MEOWGI_PASSWORD="$(cat "$HOME/.local/private/meowgi/password.txt")"
 android/build.sh
 unset MEOWGI_PASSWORD
-"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/meowgi-camera-0.4.6.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/meowgi-camera-0.4.7.apk
 ```
 
 Without these variables the script creates or reuses a developer key under `$XDG_CONFIG_HOME/meowgi-camera` or `~/.config/meowgi-camera` with a standard development password. CI uses an ephemeral development key. Those builds cannot update the published APK. If switching certificates without an Android signing lineage, export or deliver pending media before uninstalling. Distributors of independent builds should use their own securely managed keys.

@@ -825,17 +825,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
           .append(android.text.format.Formatter.formatShortFileSize(this, i.bytes.length()));
     }
     List<String> interrupted = link.queue.interruptedIds();
-    if (!interrupted.isEmpty()) {
-      text.append("\nInterrupted captures · ").append(interrupted.size())
-          .append("\nExport copies available data without removing it. ")
-          .append("Unfinished files may not open. Retry sends completed captures only.");
-      for (String key : interrupted)
-        text.append("\nInterrupted · ").append(key.substring(0, Math.min(8, key.length())));
-    }
     AlertDialog.Builder b =
         new AlertDialog.Builder(this)
             .setTitle("Transfer queue")
-            .setMessage(text)
             .setPositiveButton(
                 "Retry",
                 (d, which) -> {
@@ -844,13 +836,68 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                   link.schedule();
                 })
             .setNegativeButton("Close", null);
-    if (link.queue.size() + link.queue.interrupted() > 0)
+    if (link.queue.size() > 0 || !interrupted.isEmpty())
       b.setNeutralButton(
           "Export",
           (d, which) -> {
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 81);
           });
-    show(b);
+    if (interrupted.isEmpty()) {
+      show(b.setMessage(text));
+      return;
+    }
+
+    // Keep the recovery action above the transfer list on small screens.
+    ScrollView scroll = new ScrollView(this);
+    LinearLayout list = line(true);
+    list.setPadding(dp(20), dp(8), dp(20), dp(4));
+    scroll.addView(list);
+    int count = interrupted.size();
+    list.addView(label(count == 1 ? "1 interrupted capture" : count + " interrupted captures",
+        16, foreground));
+    TextView help = label("Export copies what is available. Retry sends completed captures only.",
+        13, SUB);
+    help.setPadding(0, dp(5), 0, dp(6));
+    list.addView(help);
+    Button discard = new Button(this, null, android.R.attr.borderlessButtonStyle);
+    discard.setText("Discard interrupted…");
+    discard.setAllCaps(false);
+    discard.setTextColor(RED);
+    discard.setMinHeight(dp(48));
+    list.addView(discard, new LinearLayout.LayoutParams(-1, -2));
+    for (String key : interrupted)
+      text.append("\nInterrupted · ").append(key.substring(0, Math.min(8, key.length())));
+    TextView details = label(text.toString(), 14, foreground);
+    details.setGravity(Gravity.START);
+    details.setPadding(0, dp(8), 0, dp(6));
+    list.addView(details, new LinearLayout.LayoutParams(-1, -2));
+    AlertDialog review = show(b.setView(scroll));
+    discard.setOnClickListener(v -> confirmDiscard(review, interrupted));
+  }
+
+  private void confirmDiscard(AlertDialog review, List<String> interrupted) {
+    int count = interrupted.size();
+    String what = count == 1 ? "1 interrupted capture" : count + " interrupted captures";
+    AlertDialog confirm = show(new AlertDialog.Builder(this)
+        .setTitle("Discard " + what + "?")
+        .setMessage("This permanently deletes the unfinished data on this phone. "
+            + "Completed transfers, queued captures and gallery files are kept. "
+            + "Cancel and choose Export first if you want a copy.")
+        .setNegativeButton("Cancel", null)
+        .setPositiveButton("Discard", (dialog, which) -> {
+          review.dismiss();
+          link.disk.execute(() -> {
+            try {
+              int removed = link.queue.discardInterrupted(interrupted);
+              link.message(removed == count ? "Discarded " + what
+                  : "Some items could not be removed · check Review");
+            } catch (IOException | SecurityException e) {
+              link.message("Could not confirm cleanup · check outbox");
+            }
+          });
+        }));
+    confirm.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(RED);
+    confirm.getButton(AlertDialog.BUTTON_NEGATIVE).requestFocus();
   }
 
   @Override

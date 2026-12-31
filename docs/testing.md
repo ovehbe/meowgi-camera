@@ -8,9 +8,13 @@
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
 
+### 0.4.7
+
+The emulator test cancels a discard, checks that the interrupted capture remains, confirms discard and restarts the camera. It verifies the transfer button resets while the phone gallery, paired receiver and focus hint preference stay intact. The JVM test also covers two interrupted clips, a newer interruption, an active recording, a partially delivered session, repeated confirmation and a damaged metadata file beside a completed original.
+
 ### 0.4.6
 
-The Android 12 test pairs with a receiver, turns off both idle cards and force-stops the camera during a recording. After relaunch, it checks **! Review** and the interrupted item in the outbox, toggles the focus hint on and off while the item remains, and checks that the partial recording reached neither the gallery nor Linux. The existing square-screen restart check runs with this same outbox.
+The Android 12 test pairs with a receiver, turns off both idle cards and force-stops the camera during a recording. After relaunch, it checks **! Review** and the interrupted item in the outbox, toggles the focus hint on and off while the item remains, and checks that the partial recording reached neither the gallery nor Linux. The square-screen restart check also verifies both card settings.
 
 ### 0.4.5
 
