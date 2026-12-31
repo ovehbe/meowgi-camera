@@ -57,12 +57,25 @@ def tap_center(node):
     time.sleep(0.7)
 
 
+def window_nodes():
+    # The window can have no root during the switch from Settings to Home.
+    # Always delete the old XML, retry a missing dump and never use stale nodes.
+    for attempt in range(3):
+        adb("shell", "rm", "-f", "/sdcard/screen.xml")
+        try:
+            adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
+            root = ET.fromstring(adb("shell", "cat", "/sdcard/screen.xml"))
+            return list(root.iter("node"))
+        except (subprocess.CalledProcessError, ET.ParseError):
+            if attempt == 2:
+                raise
+            time.sleep(.5)
+
+
 def nodes():
     # Android may display its first-run tip on relaunch after the upgrade.
     for attempt in range(2):
-        adb("shell", "rm", "-f", "/sdcard/screen.xml")
-        adb("shell", "uiautomator", "dump", "/sdcard/screen.xml")
-        tree = list(ET.fromstring(adb("shell", "cat", "/sdcard/screen.xml")).iter("node"))
+        tree = window_nodes()
         tip = next((n for n in tree if n.get("text", "").casefold() == "got it"), None)
         if attempt or tip is None or not any(n.get("text") == "Viewing full screen" for n in tree):
             return tree
@@ -123,12 +136,26 @@ def home_component():
     return result.strip().splitlines()[-1]
 
 
-def check_home(original):
-    # This test changes Home only on the disposable CI emulator.
+def initial_launcher():
+    # The Google APIs image briefly uses a one-shot setup activity as Home.
+    # Let it complete before recording the launcher that we must restore.
     if adb("shell", "getprop", "ro.boot.qemu").strip() != "1" and (
             adb("shell", "getprop", "ro.kernel.qemu").strip() != "1"):
         raise RuntimeError("Launcher test requires a disposable Android emulator")
-    assert "/" in original and not original.startswith((PACKAGE + "/", "android/")), original
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+
+    def ready():
+        component = home_component()
+        return ("/" in component and "setup" not in component.lower()
+                and not component.startswith("android/"))
+
+    wait(ready, 60)
+    original = home_component()
+    print("Original Home", original, flush=True)
+    return original
+
+
+def check_home(original):
     assert not home_component().startswith(PACKAGE + "/")
     tap("Camera menu")
     assert not any(n.get("text", "").lower() == "apps" for n in nodes())
@@ -193,7 +220,7 @@ def test(root):
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
     receiver.standby()
-    original_home = home_component()
+    original_home = initial_launcher()
     if os.environ.get("MEOWGI_HOME_ONLY") == "1":
         adb("install", LATEST)
         adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
