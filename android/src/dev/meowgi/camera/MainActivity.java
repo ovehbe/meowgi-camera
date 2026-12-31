@@ -183,9 +183,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     bottom.setPadding(0, dp(7), 0, 0);
     record = key("Video", "Record", 13, false);
     record.setOnClickListener(v -> action(camera.streaming() ? "SwitchCamera" : "Record"));
-    shutter = key("Paste", "CapturePaste", 16, true);
-    shutter.setOnClickListener(
-        v -> action(camera.streaming() ? "Webcam" : camera.video() ? "Record" : "CapturePaste"));
+    shutter = key("", "CenterButton", 16, true);
     shutter.setOnLongClickListener(
         v -> {
           action("CaptureSave");
@@ -280,6 +278,11 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     if (view.getCurrentTextColor() != value) view.setTextColor(value);
   }
 
+  private ShutterAction centerButton() {
+    return ShutterAction.resolve(
+        camera.streaming(), camera.video(), link.queue.active(), link.connected());
+  }
+
   void render() {
     Spool q = link.queue;
     display(status, link.status());
@@ -309,13 +312,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                   : camera.mode() + (link.prefs.getBoolean("fit", false) ? "  ·  Fit" : ""));
       color(mode, active ? RED : foreground);
     }
-    display(
-        shutter,
-        camera.streaming()
-            ? "End live"
-            : camera.video()
-                ? "Stop"
-                : q.active() ? "Capture" : link.connected() ? "Paste" : "Save");
+    display(shutter, centerButton().label);
     display(record, camera.streaming() ? "Flip" : camera.video() ? "Stop" : "Video");
     color(record, camera.video() ? RED : foreground);
 
@@ -514,6 +511,8 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
 
   void action(String id) {
     if (!visible) return;
+    // Resolve at press time, including when the viewfinder controls are hidden.
+    if ("CenterButton".equals(id)) id = centerButton().action;
     root.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
     try {
       switch (id) {
@@ -740,8 +739,9 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     try {
       ShortcutManager sm = getSystemService(ShortcutManager.class);
       List<ShortcutInfo> list = new ArrayList<>();
-      for (int i : new int[] {0, 5, 9, 12})
-        if (list.size() < sm.getMaxShortcutCountPerActivity()) list.add(shortcut(i));
+      List<String> ids = Arrays.asList(Actions.IDS);
+      for (String id : new String[] {"CapturePaste", "CaptureCopy", "Record", "Session"})
+        if (list.size() < sm.getMaxShortcutCountPerActivity()) list.add(shortcut(ids.indexOf(id)));
       if (!sm.isRateLimitingActive()) sm.setDynamicShortcuts(list);
     } catch (RuntimeException ignored) {
     }

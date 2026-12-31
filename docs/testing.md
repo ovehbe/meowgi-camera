@@ -2,11 +2,15 @@
 
 ## Automated checks
 
-- The APK, Linux receiver, webcam add-on and unchanged Wingpanel package were built twice locally with the same tools. Each pair matched byte for byte. The private preview APK uses the same certificate as 0.3.0 and 0.4.0. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 21 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
+- The APK, Linux receiver, webcam add-on and unchanged Wingpanel package were built twice locally with the same tools. Each pair matched byte for byte. The private preview APK uses the same certificate as 0.3.0 and 0.4.0. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 22 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
 - The Ubuntu 24.04 job installed the .deb with apt, launched the installed per-user background process under Xvfb, checked the socket permissions and CLI queries, then opened the running window with a second invocation.
 - The receiver tests cover one-use pairing, failed credentials, device revocation, disconnect and resume, duplicate receipts, conflicting IDs, integrity failures, unsafe paths, stale clipboard requests, out-of-order session entries, index restart, video/photo concurrency, unavailable video nodes and encrypted H.264 decoding with rotation.
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
+
+### 0.4.3
+
+The JVM test checked the shared shutter label and action in photo, recording and live modes with the primary PC online and offline, both inside and outside a session. The two signed APK builds matched byte for byte. The packaged manifest adds one exported alias, `dev.meowgi.camera/.CenterButton`, and retains all 21 previous aliases and permissions. The certificate matches 0.4.2. The physical D-pad and Key Mapper still need a phone test.
 
 ### 0.4.1
 
@@ -68,7 +72,7 @@ A local warm-connection run with a synthetic 5,338,156-byte JPEG measured **468,
 ## Physical acceptance checklist
 
 1. Update in place on the Q25 and install on the F22 Pro. Check the square and portrait layouts, tap the zoom badge to compare framing and long-press to hide the controls. Grant camera permission and check the live preview, aspect ratio, rotation and legibility. Check rear and front camera focus on a printed label. Test continuous focus, manual refocus, EV, zoom, torch and document guides. Inspect a received JPEG's dimensions and EXIF.
-2. Pair on your own LAN and connect the center button to `dev.meowgi.camera/.CapturePaste`. Verify the launcher you use and Key Mapper do not pause or restart preview. Assign the rest after confirming the first shortcut. Verify repeated presses will not accidentally toggle modes.
+2. Pair on your own LAN and map D-pad center to `dev.meowgi.camera/.CenterButton` with repeat disabled. Verify one press matches the middle button with controls shown and hidden. Try Paste, Save offline, Capture in a session, Stop during a video and End live during a webcam call. Look for one action per press and no preview restart when taking a photo.
 3. Focus a new draft with no recipient selected. Try Copy, Paste and Save. Switch windows during a shot. Verify that the old target gets no paste and the new target receives no synthetic keystroke. Check automatic paste in your installed chat application separately. Try manual Ctrl+V in your Wayland session.
 4. Shut the PC down. Capture a session containing two photos, a ten-second video and a last photo. Finish it, restart the phone, unlock and reopen. Start Linux. Expect one directory with files numbered 001 through 004 and an empty outbox. The old session should leave the clipboard alone.
 5. Disconnect Wi-Fi during a large MP4. Reconnect and take another single shot. Inspect the final video with `ffprobe`, confirm it plays, check that there is only one copy and verify the concurrent photo arrived promptly.

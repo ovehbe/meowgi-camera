@@ -14,7 +14,11 @@ PACKAGE = "dev.meowgi.camera"
 
 
 class FakeDesktop:
+    def __init__(self):
+        self.paste_requests = 0
+
     def focus(self):
+        self.paste_requests += 1
         return None
 
     def deliver(self, paths, focus, started, shortcut, files):
@@ -117,7 +121,7 @@ def test(root):
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
     receiver.standby()
-    latest = "dist/meowgi-camera-0.4.2.apk"
+    latest = "dist/meowgi-camera-0.4.3.apk"
     legacy = Path("build/legacy/dist/meowgi-camera-0.4.1.apk")
     adb("install", str(legacy) if legacy.exists() else latest)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
@@ -138,7 +142,8 @@ def test(root):
     action("MainActivity")
     time.sleep(4)
     screen("portrait")
-    action("CaptureCopy")
+    assert any(n.get("text") == "Capture" for n in nodes())
+    action("CenterButton")
     time.sleep(3)
     action("Session")
     screen("offline")
@@ -173,8 +178,11 @@ def test(root):
     tap("＋  Add computer")
     pair(mirror, "127.0.0.1")
     wait(lambda: bool(mirror.online) and bool(receiver.online))
-    action("CapturePaste")
+    assert receiver.desktop.paste_requests == 0
+    assert any(n.get("text") == "Paste" for n in nodes())
+    action("CenterButton")
     wait(lambda: len(receiver.store.items()) == 3)
+    assert receiver.desktop.paste_requests == 1 and mirror.desktop.paste_requests == 0
     wait(lambda: len(mirror.store.items()) == 1)
     assert mirror.store.items()[0]["id"] == receiver.store.items()[0]["id"]
     screen("paired")
@@ -184,8 +192,9 @@ def test(root):
     time.sleep(2)
     screen("recording")
     assert any("REC " in n.get("text", "") for n in nodes())
-    action("Record")
+    action("CenterButton")
     wait(lambda: len(receiver.store.items()) == 4, 35)
+    print("PASS: CenterButton captured in session, requested paste and stopped recording", flush=True)
     video = next((root / "media").glob("*.mp4"))
     subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "stream=codec_name,width,height", str(video)],
@@ -279,6 +288,14 @@ def test(root):
         screen("stream")
         wait(lambda: getattr(receiver.voice,"samples",0) > 4800)
         assert mirror.voice is None
+        # The center shortcut must still end a call with every control hidden.
+        action("CenterButton")
+        wait(lambda: not receiver.live and receiver.voice is None)
+        wait(lambda: not any("LIVE " in n.get("text", "") for n in nodes()))
+        assert len(dcim()) == 4 and receiver.desktop.paste_requests == 1
+        print("PASS: CenterButton ended webcam and mic with controls hidden", flush=True)
+        action("Webcam")
+        wait(lambda: bool(receiver.live) and getattr(receiver.voice, "samples", 0) > 4800)
         voice = receiver.voice
         mic = voice.socket
         assert mic is not None
