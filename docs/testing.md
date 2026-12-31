@@ -12,6 +12,8 @@
 
 The F22 Pro test reads the shipped ZIP, checks the foreground constraint and compares all 21 enabled triggers and components against the keypad table. The launcher checks use Android 12 and 14. They press Back in a menu, hide the controls temporarily and press Back twice. A restart would cause the controls to reappear. The checks then restore the original launcher and use Back from an ordinary icon launch.
 
+An emulator run caught a reconnect during a live lens switch. A JVM regression test now changes the switch state during the packet wait. It checks that a short heartbeat timeout preserves the connection and that a full timeout outside a switch still signals a stalled camera. The Chrome test continues to require the same video session and microphone socket through a normal flip.
+
 For a physical test, import the ZIP once with **Append**. Check center and long center, open another app and verify normal key behavior. With Meowgi set as Home, try both a physical Back key and a gesture where available. Confirm Back closes the Apps list and leaves a live viewfinder running. These physical checks and the Key Mapper import UI are outside CI.
 
 ### 0.4.4

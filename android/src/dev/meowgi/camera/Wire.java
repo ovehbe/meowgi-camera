@@ -6,6 +6,7 @@ import java.security.*;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.*;
+import java.util.function.BooleanSupplier;
 import javax.net.ssl.*;
 import org.json.JSONObject;
 
@@ -30,6 +31,19 @@ final class Wire implements Closeable {
   final DataInputStream in;
   final String pin;
   String liveId = "";
+
+  // H.264 Annex B filler_data keeps the live lane open while Camera2 changes lenses.
+  static final byte[] LIVE_FILLER = {0, 0, 0, 1, 12, (byte) 0xff, (byte) 0x80};
+
+  static byte[] nextVideoPacket(BlockingQueue<byte[]> queue, BooleanSupplier switching)
+      throws InterruptedException {
+    // The first keyframe can clear the switch flag while we wait for frame two.
+    // A 350 ms heartbeat expiring is never a full 2.4 second frame timeout.
+    boolean heartbeat = switching.getAsBoolean();
+    byte[] packet = queue.poll(heartbeat ? 350 : 2400, TimeUnit.MILLISECONDS);
+    if (packet == null && (heartbeat || switching.getAsBoolean())) return LIVE_FILLER;
+    return packet;
+  }
 
   static String hex(byte[] b) {
     char[] a = new char[b.length * 2];

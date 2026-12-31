@@ -2,7 +2,7 @@
 set -euo pipefail
 # Use fresh AVDs for both the legacy and Android 13+ Back dispatch paths.
 case "${1:-}" in
-    "") "$0" 31; "$0" 34; exit ;;
+    "") "$0" 34; "$0" 31; exit ;;
     31) image='system-images;android-31;default;x86_64' ;;
     34) image='system-images;android-34;google_apis;x86_64'; export MEOWGI_HOME_ONLY=1 ;;
     *) exit 2 ;;

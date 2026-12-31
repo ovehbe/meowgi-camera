@@ -32,8 +32,6 @@ final class Live {
   private LensSurface adapter;
   private volatile Runnable firstFrame;
   private volatile boolean switching;
-  // Annex B filler_data keeps the existing video lane alive while Camera2 hands off.
-  private static final byte[] FILLER = {0, 0, 0, 1, 12, (byte) 0xff, (byte) 0x80};
   private HandlerThread encoder;
   private final Runnable failed;
 
@@ -148,7 +146,7 @@ final class Live {
       firstFrame = null;
       synced = false;
       queue.clear();
-      queue.offer(FILLER);
+      queue.offer(Wire.LIVE_FILLER);
     }
   }
 
@@ -235,10 +233,10 @@ final class Live {
               if (!active) break;
               link.sockets.add(current);
               connected(current);
+              java.util.function.BooleanSupplier changing = () -> switching;
               while (active && link.primary == destination) {
-                byte[] data = queue.poll(switching ? 350 : 2400, TimeUnit.MILLISECONDS);
+                byte[] data = Wire.nextVideoPacket(queue, changing);
                 if (!active) break;
-                if (data == null && switching) data = FILLER;
                 if (data == null) throw new IOException("Waiting for frames");
                 ScheduledFuture<?> timeout =
                     Wire.TIMEOUTS.schedule(current::close, 2, TimeUnit.SECONDS);
@@ -247,7 +245,7 @@ final class Live {
                 } finally {
                   timeout.cancel(false);
                 }
-                if (data != FILLER && !"On air".equals(status)) {
+                if (data != Wire.LIVE_FILLER && !"On air".equals(status)) {
                   status = "On air";
                   synchronized (this) {
                     if (active && wantsAudio) startVoice();
@@ -303,7 +301,7 @@ final class Live {
       publishing = null;
       firstFrame = null;
       queue.clear();
-      queue.offer(FILLER);
+      queue.offer(Wire.LIVE_FILLER);
     }
     if (render == null) {
       releaseCodec();
