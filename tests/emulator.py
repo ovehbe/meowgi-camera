@@ -11,7 +11,7 @@ from pathlib import Path
 from meowgi.server import Receiver
 
 PACKAGE = "dev.meowgi.camera"
-LATEST = "dist/meowgi-camera-0.4.5.apk"
+LATEST = "dist/meowgi-camera-0.4.6.apk"
 
 
 class FakeDesktop:
@@ -105,6 +105,34 @@ def settings(*options, save=True):
     for option in options:
         tap(option)
     tap("Save" if save else "Cancel")
+
+
+def check_interrupted_hint(receiver):
+    # Simulate losing the app during a real recording. Leave the incomplete
+    # video in place through both saves so the queue warning stays active.
+    before = dcim()
+    action("Record")
+    wait(lambda: any("REC " in n.get("text", "") for n in nodes()))
+    time.sleep(2)
+    adb("shell", "am", "force-stop", PACKAGE)
+    action("MainActivity")
+    wait(lambda: bool(receiver.online))
+    wait(lambda: any(n.get("text", "") == "Paste" for n in nodes()))
+    review = "!  Review"
+    assert any(n.get("text") == review for n in nodes())
+    overlays(True, False, False)
+    tap(review)
+    assert any("Interrupted · " in n.get("text", "") for n in nodes())
+    tap("Close")
+    settings("Show focus hint")
+    overlays(True, False, True)
+    settings("Show focus hint")
+    overlays(True, False, False)
+    assert any(n.get("text") == review for n in nodes())
+    assert dcim() == before
+    assert len(receiver.store.items()) == 2
+    print("PASS: focus hint follows its switch after interrupted recording with Review visible",
+          flush=True)
 
 
 def dcim():
@@ -276,6 +304,7 @@ def test(root):
     overlays(True, True, False)
     settings("Show zoom and EV")
     overlays(True, False, False)
+    check_interrupted_hint(receiver)
     # A separate Linux identity via the emulator loopback, no app test hooks.
     mirror = Receiver(root / "mirror", FakeDesktop(), root / "copies")
     mport = mirror.start("127.0.0.1", 0)

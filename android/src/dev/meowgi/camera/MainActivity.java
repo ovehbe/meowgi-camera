@@ -318,17 +318,20 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
     display(record, camera.streaming() ? "Flip" : camera.video() ? "Stop" : "Video");
     color(record, camera.video() ? RED : foreground);
 
-    String info =
-        !link.galleryError.isEmpty()
-            ? link.detail()
-            : q.active()
-                ? "Session  ·  " + q.count() + " saved  ·  originals only"
-                : camera.video()
-                    ? "Recording on phone"
-                    : camera.streaming() ? "Live to primary PC" : link.detail();
-    boolean alert = !link.galleryError.isEmpty() || q.interrupted() > 0;
-    note.setVisibility(showHint || notice || alert || q.active() || active ? View.VISIBLE : View.GONE);
-    display(note, notice ? link.notice : info);
+    // Review belongs to the queue button. An interrupted file can stay there
+    // across restarts, but must never make an unrelated idle hint visible.
+    String text = notice ? link.notice : viewfinderNote(q);
+    note.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+    display(note, text);
+  }
+
+  private String viewfinderNote(Spool q) {
+    String galleryError = link.galleryError;
+    if (!galleryError.isEmpty()) return "Gallery · " + galleryError;
+    if (q.active()) return "Session  ·  " + q.count() + " saved  ·  originals only";
+    if (camera.video()) return "Recording on phone";
+    if (camera.streaming()) return "Live to primary PC";
+    return showHint ? link.idleHint() : "";
   }
 
   @Override
@@ -821,8 +824,14 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
           .append("   ")
           .append(android.text.format.Formatter.formatShortFileSize(this, i.bytes.length()));
     }
-    for (String key : link.queue.interruptedIds())
-      text.append("\nInterrupted · ").append(key.substring(0, Math.min(8, key.length())));
+    List<String> interrupted = link.queue.interruptedIds();
+    if (!interrupted.isEmpty()) {
+      text.append("\nInterrupted captures · ").append(interrupted.size())
+          .append("\nExport copies available data without removing it. ")
+          .append("Unfinished files may not open. Retry sends completed captures only.");
+      for (String key : interrupted)
+        text.append("\nInterrupted · ").append(key.substring(0, Math.min(8, key.length())));
+    }
     AlertDialog.Builder b =
         new AlertDialog.Builder(this)
             .setTitle("Transfer queue")

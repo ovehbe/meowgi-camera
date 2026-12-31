@@ -190,8 +190,7 @@ public final class Link extends Application {
     return (main.connected ? "●  " : "○  ") + online() + " / " + targets.size() + " PCs";
   }
 
-  String detail() {
-    if (!galleryError.isEmpty()) return "Gallery · " + galleryError;
+  String idleHint() {
     Target t = primary;
     if (t == null) return "Saved on phone  ·  tap Pair Linux";
     if (!t.videoProgress.isEmpty()) return t.videoProgress;

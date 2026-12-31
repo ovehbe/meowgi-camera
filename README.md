@@ -10,11 +10,11 @@ Android 8 or later, with full-screen previews for portrait phones like the Qin F
 
 | Download | When to install |
 | --- | --- |
-| [Android APK 0.4.5](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera-0.4.5.apk) | On your phone |
-| [Linux receiver 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera_0.4.0-1_all.deb) | On each computer |
-| [Webcam add-on 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera-webcam_0.4.0-1_all.deb) | Optional [virtual camera setup](#webcam) |
-| [Wingpanel add-on 0.3.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera-wingpanel_0.3.0-1_amd64.deb) | Optional native panel icon on elementary OS 8 (amd64) |
-| [F22 Pro Key Mapper ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/Meowgi-Camera-F22-Pro-Key-Mapper.zip) | Optional [one-group import](#key-mapper) for the physical keypad |
+| [Android APK 0.4.6](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.6/meowgi-camera-0.4.6.apk) | On your phone |
+| [Linux receiver 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.6/meowgi-camera_0.4.0-1_all.deb) | On each computer |
+| [Webcam add-on 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.6/meowgi-camera-webcam_0.4.0-1_all.deb) | Optional [virtual camera setup](#webcam) |
+| [Wingpanel add-on 0.3.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.6/meowgi-camera-wingpanel_0.3.0-1_amd64.deb) | Optional native panel icon on elementary OS 8 (amd64) |
+| [F22 Pro Key Mapper ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.6/Meowgi-Camera-F22-Pro-Key-Mapper.zip) | Optional [one-group import](#key-mapper) for the physical keypad |
 
 **Upgrading from 0.4.x?** Install just the APK over your existing app. Pairings, queued captures and mappings carry over. No Linux update or profile reimport is needed. If you previously mapped Back to do nothing, disable that mapping so Back can close menus.
 
@@ -47,7 +47,7 @@ sudo apt install ./meowgi-camera_0.4.0-1_all.deb ./meowgi-camera-wingpanel_0.3.0
 sudo apt install ./meowgi-camera_0.4.0-1_all.deb
 ```
 
-The release includes [SHA256SUMS](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/SHA256SUMS). To verify the files you downloaded, run `sha256sum --check --ignore-missing SHA256SUMS` in their folder. Check that all your downloads report OK.
+The release includes [SHA256SUMS](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.6/SHA256SUMS). To verify the files you downloaded, run `sha256sum --check --ignore-missing SHA256SUMS` in their folder. Check that all your downloads report OK.
 
 Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the capture root, paste permission, paste chord and virtual camera device. New sessions use the new root. Existing sessions keep their original directory.
 
@@ -81,7 +81,7 @@ The first pairing receives photos and video taken before any PC was paired. Late
 
 ## Key Mapper
 
-**F22 Pro quick setup** · [Download the ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/Meowgi-Camera-F22-Pro-Key-Mapper.zip) · [Key Mapper on GitHub](https://github.com/keymapperorg/KeyMapper) · [Profiles and contributions](keymapper/)
+**F22 Pro quick setup** · [Download the ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.6/Meowgi-Camera-F22-Pro-Key-Mapper.zip) · [Key Mapper on GitHub](https://github.com/keymapperorg/KeyMapper) · [Profiles and contributions](keymapper/)
 
 1. Open Meowgi Camera once. Install Key Mapper, enable its accessibility service and back up any existing mappings.
 2. In Key Mapper choose **Import**, select the ZIP without extracting it, then choose **Append** if prompted. Import only once.
@@ -156,6 +156,8 @@ Press **8**, take photos using any capture action, optionally press **5** to sta
 **9** wakes delivery. Transfers already happen automatically. **0** copies the files in the current or most recently finished session. **#** requests paste of those files. Wait for the queue to drain before either batch action. An incomplete batch never triggers a deferred paste. For older groups use the desktop session selector.
 
 The phone retains a private outbox copy until the gallery has published the file and every assigned computer has confirmed its ID and SHA-256. The queue and current session survive ordinary process death. HTTP, a Proxmox service and a cloud account play no part in delivery. Keep the camera open for fastest reconnection. A persisted Android job retries while the UI is closed when scheduling, battery settings and network availability permit. Force-stop suspends Android jobs until the app is opened again. A powered-off or locked-after-reboot device may need unlocking.
+
+**! Review** means that an interrupted capture needs attention. Tap it to inspect the queue. It stays available even with **Show focus hint** off. You can keep taking pictures. Avoid clearing app data to remove the warning.
 
 **Outbox → Retry** reconnects immediately. **Export** copies recoverable pending bytes to a directory you select without removing them from the queue. An interruption during recording can leave an unfinished MP4 that will not play. Completed items have separate metadata and will retry automatically. Check free storage before long sessions. Uninstalling or clearing phone data removes the outbox and pairing records. Published gallery originals remain. A new mirror never inherits previously assigned items.
 

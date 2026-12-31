@@ -8,6 +8,10 @@
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
 
+### 0.4.6
+
+The Android 12 test pairs with a receiver, turns off both idle cards and force-stops the camera during a recording. After relaunch, it checks **! Review** and the interrupted item in the outbox, toggles the focus hint on and off while the item remains, and checks that the partial recording reached neither the gallery nor Linux. The existing square-screen restart check runs with this same outbox.
+
 ### 0.4.5
 
 The F22 Pro test reads the shipped ZIP, checks the foreground constraint and compares all 21 enabled triggers and components against the keypad table. The launcher checks use Android 12 and 14. They press Back in a menu, hide the controls temporarily and press Back twice. A restart would cause the controls to reappear. The checks then restore the original launcher and use Back from an ordinary icon launch.
