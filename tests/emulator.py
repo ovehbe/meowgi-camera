@@ -152,8 +152,17 @@ def check_home(original):
         adb("shell", "cmd", "package", "set-home-activity", original)
     wait(lambda: home_component() == original)
     adb("shell", "input", "keyevent", "KEYCODE_HOME")
-    adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
-        "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
+    wait(lambda: any(n.get("package") == original.split("/")[0] for n in nodes()))
+    # Launchers enumerate MAIN/LAUNCHER icons and start the selected component
+    # explicitly. A package-only am start can require CATEGORY_DEFAULT.
+    icon_intent = ("-a", "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER")
+    icons = adb("shell", "cmd", "package", "query-activities", "--components",
+                *icon_intent, "-p", PACKAGE)
+    matches = [s.strip() for s in icons.splitlines() if s.strip().startswith(PACKAGE + "/")]
+    assert len(matches) == 1 and matches[0].endswith(".MainActivity"), icons
+    result = adb("shell", "am", "start", "-W", *icon_intent, "-f", "0x10200000", "-n", matches[0])
+    print("Normal icon launch", result.strip(), flush=True)
+    assert "Status: ok" in result, result
     wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
     assert home_component() == original
     print("PASS: opted into Home, opened Apps and settings, restored launcher and icon", flush=True)
