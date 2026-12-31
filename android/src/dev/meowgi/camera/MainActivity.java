@@ -40,6 +40,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   boolean visible;
   private Link.Target grantingMic;
   int dialogs;
+  private AlertDialog homePanel;
   long reticleUntil;
   int countdown;
   final Runnable tick =
@@ -409,6 +410,14 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   }
 
   @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    // Repeated Home presses return to the existing viewfinder without restarting Camera2.
+    if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.hasCategory(Intent.CATEGORY_HOME)
+        && homePanel != null) homePanel.dismiss();
+  }
+
+  @Override
   public void onStart() {
     super.onStart();
     if (camera == null) return;
@@ -575,7 +584,10 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   AlertDialog show(AlertDialog.Builder builder) {
     AlertDialog dialog = builder.create();
     dialogs++;
-    dialog.setOnDismissListener(d -> dialogs--);
+    dialog.setOnDismissListener(d -> {
+      dialogs--;
+      if (homePanel == dialog) homePanel = null;
+    });
     dialog.show();
     return dialog;
   }
@@ -679,17 +691,19 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   }
 
   void menu(boolean pin) {
+    boolean home = !pin && HomeApps.selected(this);
     List<String> names = new ArrayList<>(Arrays.asList(Actions.LABELS));
     if (!pin) {
       names.add(0, link.prefs.getBoolean("fit", false) ? "Fill screen" : "Show full frame");
       names.add(1, "Computers");
       names.add(2, "Viewfinder settings");
       names.add(3, "Webcam settings");
-      names.add("Pin an action to home screen");
+      if (!home) names.add("Pin an action to home screen");
     }
-    show(
-        new AlertDialog.Builder(this)
-            .setTitle(pin ? "Pin shortcut" : "Camera actions")
+    AlertDialog.Builder menu = new AlertDialog.Builder(this);
+    if (home) menu.setNeutralButton("Apps", (d, n) -> homePanel = HomeApps.open(this));
+    AlertDialog dialog = show(
+        menu.setTitle(pin ? "Pin shortcut" : "Camera actions")
             .setItems(
                 names.toArray(new String[0]),
                 (d, n) -> {
@@ -723,6 +737,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
                     else link.message("Launcher cannot pin shortcuts");
                   } else action(Actions.IDS[n]);
                 }));
+    if (home) homePanel = dialog;
   }
 
   ShortcutInfo shortcut(int n) {

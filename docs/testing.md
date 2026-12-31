@@ -8,6 +8,10 @@
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
 
+### 0.4.4
+
+Home and normal icon intents target the same camera activity through separate filters. The manifest test checks both, the launcher-only package query and the absence of broad package access. The Android 12 emulator test temporarily chooses Meowgi as Home, opens the local app list and Android settings, returns to the viewfinder, and restores its original Home app. Run this test only on the disposable emulator.
+
 ### 0.4.3
 
 The JVM test checked the shared shutter label and action in photo, recording and live modes with the primary PC online and offline, both inside and outside a session. The two signed APK builds matched byte for byte. The packaged manifest adds one exported alias, `dev.meowgi.camera/.CenterButton`, and retains all 21 previous aliases and permissions. The certificate matches 0.4.2. The physical D-pad and Key Mapper still need a phone test.
@@ -82,3 +86,4 @@ A local warm-connection run with a synthetic 5,338,156-byte JPEG measured **468,
 9. Pair both phones to the same desktop. Add a second PC on one phone, disconnect it and capture a photo and a video. Look for both originals in Gallery and on the first PC. Reconnect the second PC and check that each file arrives once and its clipboard stays untouched.
 10. On Android, switch off all three Viewfinder settings, save and reopen. Check that the picture is clear at idle. Hold to restore the buttons, then check focus, capture, REC and LIVE. Turn on each card separately.
 11. Switch between light and dark on each device. Check the result after a restart and verify the captured pixels and viewfinder exposure are unaffected.
+12. Confirm that opening Meowgi normally shows no Home request. On a dedicated phone, choose it in Android's Home app settings. Test Home from another app, after unlocking and after a reboot. Check **••• → Apps** with the controls initially hidden, open Key Mapper and return with Home. Use **Android settings** to restore your original launcher and check the normal icon again.

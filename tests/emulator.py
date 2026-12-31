@@ -116,12 +116,56 @@ def pair(pc, address):
     tap("Pair")
 
 
+def home_component():
+    result = adb("shell", "cmd", "package", "resolve-activity", "--brief",
+                 "-a", "android.intent.action.MAIN", "-c", "android.intent.category.HOME")
+    return result.strip().splitlines()[-1]
+
+
+def check_home(original):
+    # This test changes Home only on the disposable CI emulator.
+    if adb("shell", "getprop", "ro.boot.qemu").strip() != "1" and (
+            adb("shell", "getprop", "ro.kernel.qemu").strip() != "1"):
+        raise RuntimeError("Launcher test requires a disposable Android emulator")
+    assert "/" in original and not original.startswith((PACKAGE + "/", "android/")), original
+    assert not home_component().startswith(PACKAGE + "/")
+    tap("Camera menu")
+    assert not any(n.get("text", "").lower() == "apps" for n in nodes())
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    before = dcim()
+    try:
+        adb("shell", "cmd", "package", "set-home-activity", PACKAGE + "/.MainActivity")
+        wait(lambda: home_component().startswith(PACKAGE + "/"))
+        adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS")
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
+        tap("Camera menu")
+        tap("Apps")
+        wait(lambda: any(n.get("text", "").startswith("com.") for n in nodes()))
+        screen("home-apps")
+        tap("Android settings")
+        wait(lambda: any(n.get("package") == "com.android.settings" for n in nodes()))
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
+        assert dcim() == before
+    finally:
+        adb("shell", "cmd", "package", "set-home-activity", original)
+    wait(lambda: home_component() == original)
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.MAIN",
+        "-c", "android.intent.category.LAUNCHER", "-p", PACKAGE)
+    wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
+    assert home_component() == original
+    print("PASS: opted into Home, opened Apps and settings, restored launcher and icon", flush=True)
+
+
 def test(root):
     global receiver
     receiver = Receiver(root / "state", FakeDesktop(), root / "media")
     receiver.start()
     receiver.standby()
-    latest = "dist/meowgi-camera-0.4.3.apk"
+    original_home = home_component()
+    latest = "dist/meowgi-camera-0.4.4.apk"
     legacy = Path("build/legacy/dist/meowgi-camera-0.4.1.apk")
     adb("install", str(legacy) if legacy.exists() else latest)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
@@ -148,6 +192,7 @@ def test(root):
     action("Session")
     screen("offline")
     wait(lambda: len(dcim()) == 2)
+    check_home(original_home)
     tap("Pair Linux")
     pair(receiver, "10.0.2.2")
     wait(lambda: len(receiver.store.items()) >= 2, 35)

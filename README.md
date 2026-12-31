@@ -2,17 +2,17 @@
 
 Use an Android phone as a pocket camera for a Linux desktop. Press a mapped key to send an original JPEG to the focused chat, gather photos and video into a folder, or turn the phone into a wireless webcam and microphone.
 
-**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.3)** · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
+**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.4)** · [Home app](#optional-android-home-app) · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
 
 Android 8 or later, with full-screen previews for portrait phones like the Qin F22 Pro and square screens like the Zinwa Q25. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
 
 ## Updating from a previous preview
 
-**Already on 0.4.x?** Install just `meowgi-camera-0.4.3.apk` over the old app. In Key Mapper, replace the D-pad center action with **Meowgi · Center button** to follow the on-screen shutter in every mode. Your existing mappings, pairings and Linux packages keep working.
+**Already on 0.4.x?** Install just `meowgi-camera-0.4.4.apk` over the old app. You can now choose Meowgi as your Home app in Android Settings. Your existing mappings, pairings and Linux packages keep working.
 
 For earlier previews, install the new APK over the existing one and open it. **Keep app data and leave the old app installed until Android updates it.** The package ID and signing certificate are unchanged. Existing pairing, active session and pending items migrate in place. The phone also publishes any pending originals to the gallery. Originals already delivered and removed by 0.1.0 remain on their original PC.
 
-If your Linux receiver is older than 0.4.0, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. All 21 previous Key Mapper components remain available. Upgrade both apps for microphone support. The 0.3.0 Wingpanel add-on still works with the 0.4.0 receiver. The [webcam add-on](#webcam) is a separate download.
+If your Linux receiver is older than 0.4.0, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. All 22 Key Mapper components remain available. Upgrade both apps for microphone support. The 0.3.0 Wingpanel add-on still works with the 0.4.0 receiver. The [webcam add-on](#webcam) is a separate download.
 
 ## First five minutes
 
@@ -47,6 +47,14 @@ Dark mode is on by default. Under **••• → Viewfinder settings**, scroll 
 - In **••• → Viewfinder settings**, switch off **Show controls on launch**, **Show zoom and EV** and **Show focus hint** for a clear picture when you open the camera. Each switch works independently. **Save** applies your changes now and on future launches. **Cancel** leaves your settings untouched.
 - Hold the preview to bring the controls back temporarily. This works even with all three switches off. You can still change framing through **•••**. Tap to focus and the Key Mapper shortcuts always work. Short capture feedback, camera faults, the countdown and active REC or LIVE indicators can still appear.
 - **Outbox** shows gallery work and delivery counts for each computer. Wait for gallery work to finish before clearing app data. Pending uploads use a private copy until every destination has confirmed storage, so an offline computer can temporarily double the space used. Editing or removing a gallery copy does not cancel its queued transfer. If saving fails, free some space or grant legacy storage permission, then tap **Retry**.
+
+## Optional Android Home app
+
+The normal camera icon still works. Meowgi never asks to become your launcher. On a dedicated phone, open **Android Settings → Apps → Default apps → Home app** and select **Meowgi Camera**. If your phone uses different names, search Settings for “Home app” or “Launcher”. Android may show its own chooser if no default is set.
+
+- Press Home to return to the viewfinder. Returning Home does not take a photo, start a recording or switch on the webcam. The existing camera permission and screen lock still apply. As during ordinary use, the viewfinder keeps the screen awake. Use the power button to put the phone to sleep.
+- While Meowgi is the default, **••• → Apps** opens an alphabetical list of launchable apps in your profile, including Key Mapper if installed. Hold the preview to reveal hidden controls. The list stays on the phone. Leaving the camera for another app stops live streaming and finishes an active recording.
+- To switch back, choose **••• → Apps → Android settings → Apps → Default apps → Home app** and select your old launcher. You can also open Android Settings from the notification shade. Your pairings and captures stay in place.
 
 ## Multiple computers and phones
 
@@ -148,7 +156,7 @@ On elementary OS 8 the optional native Wingpanel package adds a camera icon whil
 
 ### Install on elementary OS 8 or Ubuntu 24.04
 
-Version 0.3 required manual driver setup. In 0.4, download the **receiver** and **webcam** packages from the [private release](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.3). Quit the old receiver, open a terminal in the download folder and run this once.
+Version 0.3 required manual driver setup. In 0.4, download the **receiver** and **webcam** packages from the [private release](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.4). Quit the old receiver, open a terminal in the download folder and run this once.
 
 ```sh
 sudo apt install "linux-headers-$(uname -r)" ./meowgi-camera_0.4.0-1_all.deb ./meowgi-camera-webcam_0.4.0-1_all.deb
