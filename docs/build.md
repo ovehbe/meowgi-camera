@@ -11,7 +11,8 @@ export ANDROID_HOME="$HOME/Android/Sdk"
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
 android/build.sh
 linux/build.sh
-(cd dist && sha256sum meowgi-camera-0.4.4.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb > SHA256SUMS)
+cp keymapper/f22-pro/Meowgi-Camera-F22-Pro-Key-Mapper.zip dist/
+(cd dist && sha256sum meowgi-camera-0.4.5.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb Meowgi-Camera-F22-Pro-Key-Mapper.zip > SHA256SUMS)
 ```
 
 The Linux build produces a receiver and a separate webcam setup package. The Wingpanel module has its own build and follows its own version. It is unchanged since 0.3.0. The build scripts take optional `BT` and `ANDROID_JAR` overrides. Ubuntu needs `dpkg-dev`, `xz-utils` and a JDK for these commands. `android/generate.py` produces the manifest, action arrays and suggested mapping in `build/android`. Fixed ZIP timestamps and sorted classes stabilize Android inputs. The Debian build uses a fixed timestamp and root ownership metadata, with no superuser privileges needed to build. Exact package bytes depend on tool versions and the signing key.
@@ -29,12 +30,13 @@ export LD_LIBRARY_PATH="$WINGPANEL_ROOT/usr/lib/x86_64-linux-gnu"
 linux/wingpanel/build.sh
 export XDG_DATA_DIRS="$PWD/build/wingpanel/deb/usr/share:$PWD/build/deb/usr/share:/usr/local/share:/usr/share"
 PYTHONPATH=linux dbus-run-session -- xvfb-run -a /usr/bin/python3 tests/desktop.py
-(cd dist && sha256sum meowgi-camera-0.4.4.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb meowgi-camera-wingpanel_0.3.0-1_amd64.deb > SHA256SUMS)
+cp keymapper/f22-pro/Meowgi-Camera-F22-Pro-Key-Mapper.zip dist/
+(cd dist && sha256sum meowgi-camera-0.4.5.apk meowgi-camera_0.4.0-1_all.deb meowgi-camera-webcam_0.4.0-1_all.deb meowgi-camera-wingpanel_0.3.0-1_amd64.deb Meowgi-Camera-F22-Pro-Key-Mapper.zip > SHA256SUMS)
 ```
 
 ## Android upgrades
 
-The published private test APK uses a dedicated RSA key. Its certificate SHA-256 is
+The public APK keeps the dedicated RSA signing identity used since the first preview. Its certificate SHA-256 is
 
 ```text
 1bf5aa5ba85e0876589e94938297a904aa2bb216a1b99bbef0a83c15c70ea5c6
@@ -47,10 +49,10 @@ export MEOWGI_KEYSTORE="$HOME/.local/private/meowgi/meowgi.p12"
 export MEOWGI_PASSWORD="$(cat "$HOME/.local/private/meowgi/password.txt")"
 android/build.sh
 unset MEOWGI_PASSWORD
-"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/meowgi-camera-0.4.4.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/meowgi-camera-0.4.5.apk
 ```
 
-Without these variables the script creates or reuses a developer key under `$XDG_CONFIG_HOME/meowgi-camera` or `~/.config/meowgi-camera` with a standard development password. CI uses an ephemeral development key. Those builds cannot update the private test APK. If switching certificates without an Android signing lineage, export or deliver pending media before uninstalling. Use a separate, securely managed production key and distribution plan before public release.
+Without these variables the script creates or reuses a developer key under `$XDG_CONFIG_HOME/meowgi-camera` or `~/.config/meowgi-camera` with a standard development password. CI uses an ephemeral development key. Those builds cannot update the published APK. If switching certificates without an Android signing lineage, export or deliver pending media before uninstalling. Distributors of independent builds should use their own securely managed keys.
 
 ## Verification
 
@@ -66,7 +68,7 @@ The second suite downloads one SHA-256-pinned JSON library for JVM tests. Androi
 
 For the upgrade test CI also builds the Android source at the 0.4.1 release with the same temporary CI key as the new build. It upgrades the app while a session is open and a photograph is queued. The release signing kit stays outside CI.
 
-The Home check opens Android settings from the app list and returns with the system Home key. It also launches the normal icon after restoring the original default. The emulator launches the Center button alias for an offline session capture, a paste request to the primary PC, stopping a recording and ending the webcam with hidden controls. The JVM test checks the shared shutter labels and actions across all 12 combinations of camera mode, session and connection.
+The Home check runs on Android 12 and 14 to cover both Back APIs. It checks menu dismissal, repeated Back with temporary hidden controls, and normal Back after restoring the previous launcher. Run `tests/emulator.sh 34` for the newer Home check alone. It opens Android settings from the app list and returns with the system Home key. It also launches the normal icon after restoring the original default. The emulator launches the Center button alias for an offline session capture, a paste request to the primary PC, stopping a recording and ending the webcam with hidden controls. The JVM test checks the shared shutter labels and actions across all 12 combinations of camera mode, session and connection.
 
 The Android emulator drives both camera inputs. With Chrome using the Linux camera and microphone, the test switches via the Activity alias, mutes, then switches back via the on-screen button. It checks decoded frames, the stream identity, the mic connection before mute and the original Chrome tracks after the two flips. It then enables **Restart webcam on flip** and checks both directions with new session IDs, first muted and then with audio. The check saves the Linux receiver’s decoded starting frame and both views in each mode. `tests/test_picture.py` checks the color planes, row contrast and horizontal detail of the emulator pattern. It includes negative examples for banding, missing chroma and blank video. These checks only run against test frames. The local JVM tests cover rotation, crop and fitting mismatched sensor sizes.
 
@@ -74,6 +76,7 @@ The Ubuntu workflow installs the webcam package, checks the systemd service, and
 
 ## API references
 
+- [Android Back callbacks](https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture)
 - [Android Home and launcher intent categories](https://developer.android.com/reference/android/content/Intent#CATEGORY_HOME), [Home role](https://developer.android.com/reference/android/app/role/RoleManager#ROLE_HOME) and [scoped package visibility](https://developer.android.com/training/package-visibility/declaring)
 
 - [Android AudioRecord](https://developer.android.com/reference/android/media/AudioRecord), [PipeWire Pulse pipe source](https://docs.pipewire.org/page_pulse_module_pipe_source.html), [V4L2 I/O](https://www.kernel.org/doc/html/latest/userspace-api/media/v4l/io.html) and [Chrome capture permissions](https://support.google.com/chrome/answer/2693767)

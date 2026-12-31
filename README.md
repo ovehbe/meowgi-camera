@@ -2,21 +2,34 @@
 
 Use an Android phone as a pocket camera for a Linux desktop. Press a mapped key to send an original JPEG to the focused chat, gather photos and video into a folder, or turn the phone into a wireless webcam and microphone.
 
-**[Install the private preview](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.4)** · [Home app](#optional-android-home-app) · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
+**[Latest release](https://github.com/ovehbe/meowgi-camera/releases/latest)** · [Downloads](#downloads) · [Home app](#optional-android-home-app) · [Key Mapper](#key-mapper) · [Webcam](#webcam) · [Automation](docs/protocol.md) · [Test report](docs/testing.md)
 
 Android 8 or later, with full-screen previews for portrait phones like the Qin F22 Pro and square screens like the Zinwa Q25. The desktop package targets elementary OS 8 and Ubuntu 24.04. The two apps communicate directly over a trusted local network. No account, subscription, relay, root on the phone, or everyday ADB access is required.
 
-## Updating from a previous preview
+## Downloads
 
-**Already on 0.4.x?** Install just `meowgi-camera-0.4.4.apk` over the old app. You can now choose Meowgi as your Home app in Android Settings. Your existing mappings, pairings and Linux packages keep working.
+| Download | When to install |
+| --- | --- |
+| [Android APK 0.4.5](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera-0.4.5.apk) | On your phone |
+| [Linux receiver 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera_0.4.0-1_all.deb) | On each computer |
+| [Webcam add-on 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera-webcam_0.4.0-1_all.deb) | Optional [virtual camera setup](#webcam) |
+| [Wingpanel add-on 0.3.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/meowgi-camera-wingpanel_0.3.0-1_amd64.deb) | Optional native panel icon on elementary OS 8 (amd64) |
+| [F22 Pro Key Mapper ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/Meowgi-Camera-F22-Pro-Key-Mapper.zip) | Optional [one-group import](#key-mapper) for the physical keypad |
+
+**Upgrading from 0.4.x?** Install just the APK over your existing app. Pairings, queued captures and mappings carry over. No Linux update or profile reimport is needed. If you previously mapped Back to do nothing, disable that mapping so Back can close menus.
+
+<details>
+<summary>Updating from 0.1–0.3</summary>
 
 For earlier previews, install the new APK over the existing one and open it. **Keep app data and leave the old app installed until Android updates it.** The package ID and signing certificate are unchanged. Existing pairing, active session and pending items migrate in place. The phone also publishes any pending originals to the gallery. Originals already delivered and removed by 0.1.0 remain on their original PC.
 
 If your Linux receiver is older than 0.4.0, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. All 22 Key Mapper components remain available. Upgrade both apps for microphone support. The 0.3.0 Wingpanel add-on still works with the 0.4.0 receiver. The [webcam add-on](#webcam) is a separate download.
 
+</details>
+
 ## First five minutes
 
-1. Sign into the GitHub account with access to this repository. Download the APK and the receiver package. For the native top panel icon on elementary OS 8 (amd64), download the Wingpanel package too. Use the command for your desktop in the download folder.
+1. Download the APK on your phone and the receiver on Linux. For the native panel icon on elementary OS 8 (amd64), download Wingpanel too. Run the command for your desktop below from your download folder.
 2. Launch **Meowgi Camera** from Applications. Select **Pair phone**. Keep the ID and eight-digit code visible.
 3. On Android, allow the downloaded APK to install from your chosen file manager or browser. Open it and allow Camera. On Android 8 or 9 also grant storage access for gallery copies. **Pair Linux** searches Wi-Fi. If necessary, type the computer's IPv4 address. Choose **Check ID**.
 4. Compare **all five groups** of the computer ID on both screens. Only enter the one-use code if the IDs match. The code lasts two minutes, with five attempts. The phone remembers the address and certificate. A green **Online** badge means the control link is ready.
@@ -34,7 +47,7 @@ sudo apt install ./meowgi-camera_0.4.0-1_all.deb ./meowgi-camera-wingpanel_0.3.0
 sudo apt install ./meowgi-camera_0.4.0-1_all.deb
 ```
 
-The release includes `SHA256SUMS`. To verify the files you downloaded, run `sha256sum --check --ignore-missing SHA256SUMS` in their folder. Check that all your downloads report OK.
+The release includes [SHA256SUMS](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/SHA256SUMS). To verify the files you downloaded, run `sha256sum --check --ignore-missing SHA256SUMS` in their folder. Check that all your downloads report OK.
 
 Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the capture root, paste permission, paste chord and virtual camera device. New sessions use the new root. Existing sessions keep their original directory.
 
@@ -53,6 +66,7 @@ Dark mode is on by default. Under **••• → Viewfinder settings**, scroll 
 The normal camera icon still works. Meowgi never asks to become your launcher. On a dedicated phone, open **Android Settings → Apps → Default apps → Home app** and select **Meowgi Camera**. If your phone uses different names, search Settings for “Home app” or “Launcher”. Android may show its own chooser if no default is set.
 
 - Press Home to return to the viewfinder. Returning Home does not take a photo, start a recording or switch on the webcam. The existing camera permission and screen lock still apply. As during ordinary use, the viewfinder keeps the screen awake. Use the power button to put the phone to sleep.
+- **Back stays on the viewfinder** while Meowgi is your Home app. Back still closes the keyboard, menus and app list. With another launcher selected, Back works normally. No Key Mapper rule is needed.
 - While Meowgi is the default, **••• → Apps** opens an alphabetical list of launchable apps in your profile, including Key Mapper if installed. Hold the preview to reveal hidden controls. The list stays on the phone. Leaving the camera for another app stops live streaming and finishes an active recording.
 - To switch back, choose **••• → Apps → Android settings → Apps → Default apps → Home app** and select your old launcher. You can also open Android Settings from the notification shade. Your pairings and captures stay in place.
 
@@ -67,7 +81,13 @@ The first pairing receives photos and video taken before any PC was paired. Late
 
 ## Key Mapper
 
-**Map D-pad center to Meowgi · Center button** (`dev.meowgi.camera/.CenterButton`). Replace your old action for a single press and turn off key repeat. This follows the middle button even with the controls hidden.
+**F22 Pro quick setup** · [Download the ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.5/Meowgi-Camera-F22-Pro-Key-Mapper.zip) · [Key Mapper on GitHub](https://github.com/keymapperorg/KeyMapper) · [Profiles and contributions](keymapper/)
+
+1. Open Meowgi Camera once. Install Key Mapper, enable its accessibility service and back up any existing mappings.
+2. In Key Mapper choose **Import**, select the ZIP without extracting it, then choose **Append** if prompted. Import only once.
+3. The 21 mappings share one **Meowgi Camera** group with **App is open → Meowgi Camera**. Disable overlapping older mappings. Try D-pad up and down to check zoom.
+
+**D-pad center → Meowgi · Center button** (`dev.meowgi.camera/.CenterButton`) is the default in the ZIP and the recommended manual mapping. One press follows the on-screen middle button even with controls hidden. Hold center for the two-second timer.
 
 | Camera state | One press |
 |---|---|
@@ -77,18 +97,20 @@ The first pairing receives photos and video taken before any PC was paired. Late
 | Recording a video | **Stop** finishes the MP4, including during a session. |
 | Webcam active | **End live** stops the stream and any live microphone. |
 
-Long presses are separate mappings. Use **Meowgi · Capture & save** to match a long press on the touchscreen shutter, or keep the timer suggestion below. The [original printable F22 Pro layout](https://github.com/ovehbe/meowgi-camera/releases/download/v0.1.0/Meowgi-Camera-F22-Pro.pdf) predates Center button and uses Capture & paste.
+### Manual setup and full keypad layout
 
-Open the camera once, grant permission and keep the viewfinder visible. If Android shows the full-screen tip, dismiss it once. In [Key Mapper](https://keymapperorg.github.io/KeyMapper/) record a trigger, add an action that launches an **Activity**, choose Meowgi Camera and select the corresponding **Meowgi · …** entry. For a field expecting a class name, expand the leading dot with the package name. For example, `dev.meowgi.camera/.CenterButton` means package `dev.meowgi.camera` and class `dev.meowgi.camera.CenterButton`.
+Use this table for other phones or to customize the preset. **Capture & paste** is available as a separate unassigned action.
+
+Open the camera once, grant permission and keep the viewfinder visible. If Android shows the full-screen tip, dismiss it once. In [Key Mapper](https://github.com/keymapperorg/KeyMapper) record a trigger, add an action that launches an **Activity**, choose Meowgi Camera and select the corresponding **Meowgi · …** entry. For a field expecting a class name, expand the leading dot with the package name. For example, `dev.meowgi.camera/.CenterButton` means package `dev.meowgi.camera` and class `dev.meowgi.camera.CenterButton`.
 
 If an Activity picker omits aliases, use an explicit **start activity** intent with that component and action `dev.meowgi.camera.CenterButton`, substituting the action name in the last segment. The camera also publishes four launcher shortcuts where supported. Use **••• → Pin an action to home screen** for any of the 22 actions. Shortcut support depends on the launcher.
 
-Use the camera-in-foreground constraint in Key Mapper, suppress the original button event there if it also navigates the UI, and disable key repeat for toggles. Leave Back and Power alone. These are suggestions. The app receives no physical key events on your behalf.
+Use the camera-in-foreground constraint in Key Mapper, suppress the original button event there if it also navigates the UI, and disable repeat for center and toggles. Leave Back and Power unmapped. Meowgi never assigns keypad buttons itself.
 
 | Suggested button | Action | Exact component |
 |---|---|---|
 | D-pad center | Center button | `dev.meowgi.camera/.CenterButton` |
-| Alternate center | Capture & paste | `dev.meowgi.camera/.CapturePaste` |
+| Unassigned | Capture & paste | `dev.meowgi.camera/.CapturePaste` |
 | D-pad up | Zoom in | `dev.meowgi.camera/.ZoomIn` |
 | D-pad down | Zoom out | `dev.meowgi.camera/.ZoomOut` |
 | D-pad left | Exposure down | `dev.meowgi.camera/.Darker` |
@@ -156,7 +178,7 @@ On elementary OS 8 the optional native Wingpanel package adds a camera icon whil
 
 ### Install on elementary OS 8 or Ubuntu 24.04
 
-Version 0.3 required manual driver setup. In 0.4, download the **receiver** and **webcam** packages from the [private release](https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.4). Quit the old receiver, open a terminal in the download folder and run this once.
+Download the **receiver** and **webcam** packages from [Downloads](#downloads). Quit the old receiver, open a terminal in the download folder and run this once.
 
 ```sh
 sudo apt install "linux-headers-$(uname -r)" ./meowgi-camera_0.4.0-1_all.deb ./meowgi-camera-webcam_0.4.0-1_all.deb

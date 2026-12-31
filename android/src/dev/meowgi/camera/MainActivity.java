@@ -41,6 +41,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   private Link.Target grantingMic;
   int dialogs;
   private AlertDialog homePanel;
+  private Runnable removeHomeBack;
   long reticleUntil;
   int countdown;
   final Runnable tick =
@@ -434,6 +435,38 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
   }
 
   @Override
+  protected void onResume() {
+    super.onResume();
+    // Recheck after returning from Android's Home settings. Dialogs and the IME
+    // keep their own Back handling above the viewfinder.
+    if (Build.VERSION.SDK_INT >= 33 && camera != null && HomeApps.selected(this))
+      removeHomeBack = registerHomeBack();
+  }
+
+  @android.annotation.TargetApi(33)
+  private Runnable registerHomeBack() {
+    android.window.OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+    android.window.OnBackInvokedCallback callback = this::onBackPressed;
+    dispatcher.registerOnBackInvokedCallback(
+        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+    return () -> dispatcher.unregisterOnBackInvokedCallback(callback);
+  }
+
+  @Override
+  protected void onPause() {
+    if (removeHomeBack != null) {
+      removeHomeBack.run();
+      removeHomeBack = null;
+    }
+    super.onPause();
+  }
+
+  @Override
+  public void onBackPressed() {
+    if (camera == null || !HomeApps.selected(this)) super.onBackPressed();
+  }
+
+  @Override
   public void onStop() {
     if (camera != null) {
       visible = false;
@@ -755,7 +788,7 @@ public final class MainActivity extends Activity implements TextureView.SurfaceT
       ShortcutManager sm = getSystemService(ShortcutManager.class);
       List<ShortcutInfo> list = new ArrayList<>();
       List<String> ids = Arrays.asList(Actions.IDS);
-      for (String id : new String[] {"CapturePaste", "CaptureCopy", "Record", "Session"})
+      for (String id : new String[] {"CenterButton", "CaptureCopy", "Record", "Session"})
         if (list.size() < sm.getMaxShortcutCountPerActivity()) list.add(shortcut(ids.indexOf(id)));
       if (!sm.isRateLimitingActive()) sm.setDynamicShortcuts(list);
     } catch (RuntimeException ignored) {

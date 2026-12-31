@@ -1,4 +1,4 @@
-"""Android 12 emulator hardware smoke test. Run only on a fresh test AVD."""
+"""Android emulator hardware and launcher checks. Run only on a fresh test AVD."""
 
 from collections import Counter
 import os
@@ -11,6 +11,7 @@ from pathlib import Path
 from meowgi.server import Receiver
 
 PACKAGE = "dev.meowgi.camera"
+LATEST = "dist/meowgi-camera-0.4.5.apk"
 
 
 class FakeDesktop:
@@ -139,6 +140,20 @@ def check_home(original):
         adb("shell", "am", "start", "-W", "-a", "android.settings.SETTINGS")
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
         wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
+        # Back dismisses a dialog, then stays on Home. A temporary change to
+        # the controls resets onStart, so it also catches a silent relaunch.
+        tap("Camera menu")
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
+        hold = ("shell", "input", "swipe", "320", "440", "320", "440", "950")
+        adb(*hold)
+        assert not any(n.get("content-desc") == "Camera menu" for n in nodes())
+        for _ in range(2):
+            adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            view = nodes()
+            assert any(n.get("package") == PACKAGE for n in view)
+            assert not any(n.get("content-desc") == "Camera menu" for n in view)
+        adb(*hold)
         tap("Camera menu")
         tap("Apps")
         wait(lambda: any(n.get("text", "").startswith("com.") for n in nodes()))
@@ -165,7 +180,12 @@ def check_home(original):
     assert "Status: ok" in result, result
     wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
     assert home_component() == original
-    print("PASS: opted into Home, opened Apps and settings, restored launcher and icon", flush=True)
+    adb("shell", "input", "keyevent", "KEYCODE_BACK")
+    wait(lambda: not any(n.get("package") == PACKAGE for n in nodes()))
+    adb("shell", "am", "start", "-W", *icon_intent, "-f", "0x10200000", "-n", matches[0])
+    wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
+    print("PASS: Back dismissed menu, preserved Home viewfinder and left normal app on API",
+          adb("shell", "getprop", "ro.build.version.sdk").strip(), flush=True)
 
 
 def test(root):
@@ -174,9 +194,15 @@ def test(root):
     receiver.start()
     receiver.standby()
     original_home = home_component()
-    latest = "dist/meowgi-camera-0.4.4.apk"
+    if os.environ.get("MEOWGI_HOME_ONLY") == "1":
+        adb("install", LATEST)
+        adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
+        action("MainActivity")
+        wait(lambda: any(n.get("content-desc") == "Camera menu" for n in nodes()))
+        check_home(original_home)
+        return
     legacy = Path("build/legacy/dist/meowgi-camera-0.4.1.apk")
-    adb("install", str(legacy) if legacy.exists() else latest)
+    adb("install", str(legacy) if legacy.exists() else LATEST)
     adb("shell", "pm", "grant", PACKAGE, "android.permission.CAMERA")
     adb("shell", "settings", "put", "secure", "show_ime_with_hard_keyboard", "0")
     adb("shell", "wm", "size", "640x960")
@@ -190,7 +216,7 @@ def test(root):
     time.sleep(3)
     adb("shell", "am", "force-stop", PACKAGE)
     if legacy.exists():
-        assert "Success" in adb("install", "-r", latest)
+        assert "Success" in adb("install", "-r", LATEST)
         print("Updated 0.4.1 with offline session item in place", flush=True)
     action("MainActivity")
     time.sleep(4)

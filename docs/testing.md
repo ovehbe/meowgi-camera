@@ -1,12 +1,18 @@
-# Private preview verification
+# Meowgi Camera verification
 
 ## Automated checks
 
-- The APK, Linux receiver, webcam add-on and unchanged Wingpanel package were built twice locally with the same tools. Each pair matched byte for byte. The private preview APK uses the same certificate as 0.3.0 and 0.4.0. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 22 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
+- The APK, Linux receiver, webcam add-on and unchanged Wingpanel package were built twice locally with the same tools. Each pair matched byte for byte. The published APK uses the same certificate as 0.3.0 and 0.4.0. Android Build Tools 35 verified APK Signature Schemes v2 and v3 and ZIP alignment. All 22 aliases in the packaged binary manifest matched the suggested mapping. The extracted Linux Python files matched the checkout.
 - The Ubuntu 24.04 job installed the .deb with apt, launched the installed per-user background process under Xvfb, checked the socket permissions and CLI queries, then opened the running window with a second invocation.
 - The receiver tests cover one-use pairing, failed credentials, device revocation, disconnect and resume, duplicate receipts, conflicting IDs, integrity failures, unsafe paths, stale clipboard requests, out-of-order session entries, index restart, video/photo concurrency, unavailable video nodes and encrypted H.264 decoding with rotation.
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
+
+### 0.4.5
+
+The F22 Pro test reads the shipped ZIP, checks the foreground constraint and compares all 21 enabled triggers and components against the keypad table. The launcher checks use Android 12 and 14. They press Back in a menu, hide the controls temporarily and press Back twice. A restart would cause the controls to reappear. The checks then restore the original launcher and use Back from an ordinary icon launch.
+
+For a physical test, import the ZIP once with **Append**. Check center and long center, open another app and verify normal key behavior. With Meowgi set as Home, try both a physical Back key and a gesture where available. Confirm Back closes the Apps list and leaves a live viewfinder running. These physical checks and the Key Mapper import UI are outside CI.
 
 ### 0.4.4
 
@@ -51,7 +57,7 @@ The panel test used a loader and virtual display. A complete elementary OS login
 
 ### 0.2.0
 
-The [0.2.0 source run](https://github.com/ovehbe/meowgi-camera/actions/runs/52765710345) passed on Ubuntu 24.04. The release Debian package matched the CI package byte for byte. The private preview APK uses the same signing certificate as the previous release. CI used its own temporary signing key for both sides of the upgrade.
+The [0.2.0 source run](https://github.com/ovehbe/meowgi-camera/actions/runs/52765710345) passed on Ubuntu 24.04. The release Debian package matched the CI package byte for byte. The published APK uses the same signing certificate as the previous release. CI used its own temporary signing key for both sides of the upgrade.
 
 - The Android 12 emulator upgraded over 0.1.0 with an open session and one pending picture. A second offline picture joined it and both arrived in order on the first receiver. A second receiver then paired and received only the new JPEG and MP4. Both receivers reconnected after a force-stop and relaunch.
 - All four files in DCIM/Meowgi Camera were published in MediaStore and their SHA-256 hashes matched the first receiver after restart. Screenshots showed the camera filling 720 × 720 and 640 × 960 displays. The square view also ran with its controls hidden.
@@ -61,7 +67,7 @@ The receivers ran on one test host. Physical Q25 and F22 Pro cameras, Android 8�
 
 ### 0.1.0
 
-The [v0.1.0 source run](https://github.com/ovehbe/meowgi-camera/actions/runs/52753642296) passed on Ubuntu 24.04. The CI Debian package matched the release byte for byte. CI uses a temporary Android signing identity. The installable test APK uses the private preview identity.
+The [v0.1.0 source run](https://github.com/ovehbe/meowgi-camera/actions/runs/52753642296) passed on Ubuntu 24.04. The CI Debian package matched the release byte for byte. CI uses a temporary Android signing identity. The installable APK uses the release identity.
 
 - The 640 × 960 Android 12 emulator started a session, captured a JPEG, survived a force-stop and continued the same session with a second JPEG. After comparing the computer ID and pairing, Linux received 001.jpg and 002.jpg in the same folder. A third photo and a silent H.264 MP4 followed.
 - The live camera test encoded with Android MediaCodec, streamed over TLS, decoded with FFmpeg and read a frame from a real V4L2 loopback device. The source camera was emulated. Browser and OBS selection remain physical acceptance tests.
