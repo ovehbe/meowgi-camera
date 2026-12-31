@@ -241,13 +241,34 @@ def test(root):
     if os.getenv("MEOWGI_TEST_CAMERA"):
         from browser import check_chrome
         from test_picture import check_pattern
+        stream = receiver.stream
+        events = []
+
+        def monitor(sock, device, hello):
+            print("Webcam starting, rotation", hello["rotation"], flush=True)
+            try:
+                stream(sock, device, hello)
+            except Exception as error:
+                print("Webcam connection ended with", type(error).__name__, flush=True)
+                raise
+            finally:
+                print("Webcam closed", receiver.notice[:80], flush=True)
+
+        receiver.stream = monitor
         output = receiver.camera.frame
         frame_count = 0
         latest_frame = None
 
         def observe(frame):
             nonlocal frame_count, latest_frame
-            output(frame)
+            try:
+                output(frame)
+            except OSError as error:
+                print("Loopback write failed", error, flush=True)
+                raise
+            if not events or events[-1] is not receiver.voice:
+                events.append(receiver.voice)
+                print("Decoded session", len(events), "starts at frame", frame_count, flush=True)
             latest_frame = frame
             frame_count += 1
 
@@ -269,7 +290,6 @@ def test(root):
             wait(found, 20)
             count = frame_count
             wait(lambda: frame_count >= count + 6, 10)
-            assert receiver.voice is connection, "Unexpected video session"
             frame = latest_frame
             subprocess.run([
                 "ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-s", "1280x720",
@@ -279,6 +299,7 @@ def test(root):
             stripes, detail = check_pattern(frame)
             print(f"PASS: {shot} decoded pattern, {stripes} high-contrast rows, "
                   f"{detail} rows with detail", flush=True)
+            assert receiver.voice is connection, "Unexpected video session"
 
         def switches():
             badge("Rear", "MIC ON", "initial", voice)
@@ -300,7 +321,7 @@ def test(root):
             screen("rear-live")
             print("PASS: touch flip with mic muted, decoded frames from both cameras", flush=True)
 
-        with tempfile.TemporaryDirectory() as profile:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
             check_chrome(Path(profile), switches)
         print("PASS: Chrome kept both tracks open through two live camera switches",flush=True)
         subprocess.run(
@@ -386,6 +407,7 @@ if __name__ == "__main__":
                     "AndroidRuntime:E",
                     "Camera:W",
                     "Meowgi:W",
+                    "MediaCodec:I",
                     "CameraDevice:W",
                     "CameraDevice-JV-0:W",
                     "MediaRecorder:E",

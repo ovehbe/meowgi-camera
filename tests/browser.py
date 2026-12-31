@@ -132,6 +132,7 @@ def check_chrome(profile, switch=None):
                 finished.set()
                 browser.terminate()
                 server.shutdown()
+                browser.wait(timeout=10)
 
 
 def sources():
@@ -196,7 +197,7 @@ def test():
                 print(pactl("list","short","modules").split("module-pipe-source")[-1][:220],flush=True)
                 time.sleep(1)
                 assert read_frame() != idle
-                with tempfile.TemporaryDirectory() as tmp:
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                     check_chrome(Path(tmp))
                 print("PASS: Chrome received video and non-silent microphone samples via TLS", flush=True)
             finally:

@@ -18,4 +18,4 @@ for i in {1..40}; do
 done
 pactl info
 sleep 1
-"$@" || { tail -25 build/{pipewire,wireplumber,pulse}.log; exit 1; }
+"$@" || { tail -n 25 build/{pipewire,wireplumber,pulse}.log; exit 1; }
