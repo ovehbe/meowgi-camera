@@ -255,7 +255,10 @@ def test():
                 print("PASS: Chrome kept both tracks through phone disconnect", flush=True)
             finally:
                 stop.set()
-                video.terminate()
+                # Disconnect has stopped reading the synthetic H.264 pipe.
+                # FFmpeg cannot flush a full pipe on SIGTERM. This disposable
+                # generator has no recording or output file to finalize.
+                video.kill()
                 video.wait(timeout=4)
         assert read_frame() == idle
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
