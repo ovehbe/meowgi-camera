@@ -10,7 +10,9 @@
 
 ### 0.4.8 · Linux receiver
 
-The loopback regression test covers device caps `0x05200000` after a plain writer exits, normal output negotiation, capture-only devices, foreign camera labels and repeated opens. On Ubuntu the job runs the previous write sequence on its disposable 0.12.x device, records the actual capabilities and opens the camera twice. The browser check selects both devices without a phone, measures silence and live audio, holds both tracks through disconnect and checks that the same input remains silent. It removes the isolated PipeWire module and checks that the receiver recreates one input and cleans it up on quit.
+The [Ubuntu 24.04 release run](https://github.com/ovehbe/meowgi-camera/actions/runs/53209428588) opened the real loopback twice. Chrome selected both devices without a phone, measured silence, received live video and audio, and kept both tracks through disconnect. The same microphone then supplied silence. Removing the isolated PipeWire module triggered automatic recovery with one input. Quitting the receiver removed that input. Android emulator checks covered switching cameras with the microphone active and muted.
+
+The release runner used the newer loopback path. A simulated 0.12.7 driver exercised the exact missing capabilities (`0x05200000`), capture-only devices, foreign camera labels and repeated opens. When the Ubuntu job detects a 0.12.x driver, it also performs the old write sequence and logs the resulting device capabilities. To check an affected PC, quit the old receiver, upgrade and reopen it without rebooting. Run `meowgictl media` with the phone off and check for **Standby** and **Standby · silent**.
 
 ### 0.4.7
 

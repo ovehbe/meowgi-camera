@@ -4,6 +4,7 @@ Use Chrome's local media API with permission prompts auto-accepted for this test
 All camera frames come from the installed loopback. No synthetic browser devices.
 """
 import array
+from concurrent.futures import ThreadPoolExecutor
 import http.server
 import json
 import math
@@ -171,7 +172,7 @@ def check_loopback(path):
             close_writer(fd, streaming)
         with open(path, "r+b", buffering=0) as probe:
             assert capabilities(probe) & CAP_OUTPUT
-    print("PASS: loopback recovered and reopened twice without a driver reload", flush=True)
+    print("PASS: loopback opened twice without a driver reload", flush=True)
 
 
 def wait(test, timeout=6):
@@ -210,7 +211,7 @@ def test():
             "ffmpeg", "-v", "error", "-re", "-f", "lavfi", "-i", "testsrc2=s=640x480:r=25",
             "-c:v", "libx264", "-threads", "1", "-preset", "ultrafast", "-tune", "zerolatency",
             "-f", "h264", "-",
-        ], stdout=subprocess.PIPE) as video:
+        ], stdout=subprocess.PIPE) as video, ThreadPoolExecutor(max_workers=2) as sender:
             def frames():
                 while not stop.is_set():
                     packet = video.stdout.read1(32768)
@@ -227,11 +228,11 @@ def test():
                     stop.wait(max(0, next_block - time.monotonic()))
 
             try:
-                threading.Thread(target=frames, daemon=True).start()
+                frame_task = sender.submit(frames)
                 assert mic_ids() == initial
                 mic, ack = client.connect("mic", stream=reply["stream"])
                 assert ack["ok"], ack
-                threading.Thread(target=audio, daemon=True).start()
+                audio_task = sender.submit(audio)
                 wait(lambda: SOURCE in sources() and pc.voice.active)
                 print(sources(), flush=True)
                 print(pactl("list","short","modules").split("module-pipe-source")[-1][:220],flush=True)
@@ -243,6 +244,10 @@ def test():
 
                 def disconnect():
                     stop.set()
+                    # A read or TLS write may still be in flight. Finish both
+                    # senders and propagate any errors before closing sockets.
+                    frame_task.result(timeout=6)
+                    audio_task.result(timeout=6)
                     mic.close()
                     wait(lambda: not pc.voice.active)
                     assert mic_ids() == initial
