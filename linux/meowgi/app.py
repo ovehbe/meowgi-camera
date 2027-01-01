@@ -596,11 +596,21 @@ class Window:
         standby = Gtk.CheckButton(label="Keep Meowgi Camera visible between calls")
         standby.set_active(cfg.get("standby", True))
         area.add(standby)
+        area.add(Gtk.Separator())
+        area.add(label("Meowgi Microphone", "head"))
+        audio_state = label(r.microphone.detail(), "dim-label")
+        audio_state.set_line_wrap(True)
+        audio_state.set_max_width_chars(43)
+        area.add(audio_state)
         voice = Gtk.CheckButton(label="Allow microphone audio from a live phone")
         voice.set_active(cfg.get("allow_audio", True))
-        area.add(Gtk.Separator())
         area.add(voice)
-        hint_voice = label("Enable the phone mic in ••• → Webcam settings.\nChoose Meowgi Microphone in your call.", "dim-label")
+        mic_standby = Gtk.CheckButton(label="Keep Meowgi Microphone visible between calls")
+        mic_standby.set_active(r.microphone.standby())
+        mic_standby.set_sensitive(voice.get_active())
+        voice.connect("toggled", lambda v: mic_standby.set_sensitive(v.get_active()))
+        area.add(mic_standby)
+        hint_voice = label("Standby sends silence. For live audio, enable the\nphone mic in ••• → Webcam settings.", "dim-label")
         area.add(hint_voice)
         area.add(Gtk.Separator())
         auto = Gtk.CheckButton(label="Find the Meowgi camera automatically")
@@ -612,7 +622,7 @@ class Window:
         auto.connect("toggled", lambda _: cam.set_sensitive(not auto.get_active()))
         area.add(cam)
         setup = Gtk.LinkButton.new_with_label(
-            "https://github.com/ovehbe/meowgi-camera/releases/tag/v0.4.0",
+            "https://github.com/ovehbe/meowgi-camera#webcam",
             "Get the webcam add-on and setup instructions ↗")
         setup.set_halign(Gtk.Align.START)
         area.add(setup)
@@ -628,6 +638,14 @@ class Window:
         error.set_line_wrap(True)
         error.set_max_width_chars(48)
         d.get_content_area().add(error)
+
+        def refresh_media():
+            diagnosis.set_text(r.camera.detail())
+            audio_state.set_text(r.microphone.detail())
+            return True
+
+        monitor = GLib.timeout_add_seconds(1, refresh_media)
+        d.connect("destroy", lambda *_: GLib.source_remove(monitor))
         while True:
             response = d.run()
             if response == 2:
@@ -650,6 +668,10 @@ class Window:
                     standby=standby.get_active(),
                     allow_audio=voice.get_active(),
                 )
+                # A photo user saving unrelated settings can install the
+                # webcam add-on later and still get its standby default.
+                if mic_standby.get_active() != r.microphone.standby():
+                    cfg["mic_standby"] = mic_standby.get_active()
                 for device, widget in forget.items():
                     if widget.get_active():
                         r.forget(device)
@@ -658,6 +680,7 @@ class Window:
                 current_voice = r.voice
                 if current_voice and not voice.get_active():
                     current_voice.close()
+                r.microphone.start()
                 break
             except (OSError, ValueError, GLib.Error) as exc:
                 error.set_text(str(exc))

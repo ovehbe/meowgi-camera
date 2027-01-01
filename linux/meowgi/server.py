@@ -18,8 +18,8 @@ import time
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization as ser
 from cryptography.hazmat.primitives.asymmetric import ec
-from .audio import Voice
-from .webcam import CameraOutput, SIZE
+from .audio import Microphone, Voice
+from .webcam import CameraOutput, NAME, SIZE, label
 from .storage import Store, bounded, identifier, sync_dir
 
 PORT = 47437
@@ -145,6 +145,12 @@ class Receiver:
         self.slots = threading.BoundedSemaphore(24)
         self.webcam = threading.Lock()
         self.camera = CameraOutput(self.cfg)
+        # A photo-only installation should not add a desktop input. Installing
+        # the webcam add-on enables standby even if the driver is still loading.
+        self.microphone = Microphone(
+            self.cfg, Path("/usr/lib/meowgi-camera/setup-camera").is_file()
+            or label(self.camera.path()) == NAME or self.cfg.get("manual_camera", False)
+        )
         self.voice = None
         self.clients = {}
         self.online = {}
@@ -344,12 +350,14 @@ class Receiver:
 
     def standby(self):
         threading.Thread(target=self.camera.idle, daemon=True).start()
+        self.microphone.start()
 
     def close_media(self):
         self.camera.close()
         voice = self.voice
         if voice:
             voice.close()
+        self.microphone.close()
 
     def stream(self, s, device, hello):
         target = self.camera.path()
@@ -358,7 +366,7 @@ class Receiver:
         if not self.webcam.acquire(False):
             raise ValueError("Webcam busy")
         proc = reader = None
-        voice = Voice(device)
+        voice = Voice(device, self.microphone)
         try:
             fixed = self.camera.begin(target)
             proc = subprocess.Popen(
@@ -392,6 +400,7 @@ class Receiver:
                 proc.stdin.write(b)
                 proc.stdin.flush()
         finally:
+            voice.close()
             self.voice = None
             self.live = ""
             if proc:
@@ -409,5 +418,4 @@ class Receiver:
                 except OSError:
                     pass
             self.camera.end()
-            voice.close()
             self.webcam.release()

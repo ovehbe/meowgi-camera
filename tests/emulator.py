@@ -601,3 +601,6 @@ if __name__ == "__main__":
                 )[-4000:]
             )
             raise
+        finally:
+            if "receiver" in globals():
+                receiver.close_media()

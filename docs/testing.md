@@ -8,6 +8,10 @@
 - The JVM simulation compiles the same `Spool.java` and `Wire.java` as the APK. It checks the pinned identity, restarts the phone outbox mid-session, delivers JPEG/MP4/JPEG, replays a receipt, reads back a multi-file URI list and requests a real GTK paste. The GTK recipient verifies 3264 × 2448 pixels. A second target takes focus in a negative test and the paste is suppressed.
 - An earlier independent local X11 test pasted an 875 × 502 test JPEG into GIMP 3.0.4. GIMP created an 875 × 502 single-layer image. It did not receive a text filename.
 
+### 0.4.8 · Linux receiver
+
+The loopback regression test covers device caps `0x05200000` after a plain writer exits, normal output negotiation, capture-only devices, foreign camera labels and repeated opens. On Ubuntu the job runs the previous write sequence on its disposable 0.12.x device, records the actual capabilities and opens the camera twice. The browser check selects both devices without a phone, measures silence and live audio, holds both tracks through disconnect and checks that the same input remains silent. It removes the isolated PipeWire module and checks that the receiver recreates one input and cleans it up on quit.
+
 ### 0.4.7
 
 The emulator test cancels a discard, checks that the interrupted capture remains, confirms discard and restarts the camera. It verifies the transfer button resets while the phone gallery, paired receiver and focus hint preference stay intact. The JVM test also covers two interrupted clips, a newer interruption, an active recording, a partially delivered session, repeated confirmation and a damaged metadata file beside a completed original.

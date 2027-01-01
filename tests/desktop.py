@@ -71,6 +71,7 @@ with tempfile.TemporaryDirectory() as home:
     assert is_dark()
     def login_toggle(response, expected, keep=True):
         old_theme = is_dark()
+        old_mic = receiver.microphone.standby()
         checked = []
         def toggle():
             dialog = next(w for w in Gtk.Window.list_toplevels()
@@ -87,6 +88,17 @@ with tempfile.TemporaryDirectory() as home:
                 close = next(w for w in children(dialog) if isinstance(w, Gtk.CheckButton)
                              and w.get_label().startswith("Keep receiving"))
                 close.set_active(keep)
+                buttons = {w.get_label(): w for w in children(dialog)
+                           if isinstance(w, Gtk.CheckButton)}
+                mic = buttons["Keep Meowgi Microphone visible between calls"]
+                audio = buttons["Allow microphone audio from a live phone"]
+                assert mic.get_active() == old_mic
+                mic.set_active(not old_mic)
+                audio.set_active(False)
+                assert not mic.get_sensitive()
+                audio.set_active(True)
+                assert mic.get_sensitive()
+                assert buttons["Keep Meowgi Camera visible between calls"].get_active()
             finally:
                 dialog.response(response)
             return False
@@ -96,6 +108,7 @@ with tempfile.TemporaryDirectory() as home:
         assert checked == [expected]
         assert is_dark() == (not old_theme if response == 1 else old_theme)
         assert receiver.cfg.get("dark", True) == is_dark()
+        assert receiver.microphone.standby() == (not old_mic if response == 1 else old_mic)
         assert startup.enabled() == (not expected if response == 1 else expected)
 
     login_toggle(0, True, keep=False)
@@ -133,4 +146,5 @@ with tempfile.TemporaryDirectory() as home:
         window.win.close()
         wait(lambda: quit_receiver.called)
     print("PASS: both icons resolve, dock fallback and optional quit on close")
+    receiver.close_media()
     window.win.destroy()

@@ -1,4 +1,5 @@
 """Hold one exclusive-capabilities V4L2 writer open across standby and live video."""
+import contextlib
 import fcntl
 import os
 from pathlib import Path
@@ -11,6 +12,11 @@ NAME = "Meowgi Camera"
 DEFAULT = "/dev/video42"
 WIDTH, HEIGHT = 1280, 720
 SIZE = WIDTH * HEIGHT * 3 // 2
+QUERYCAP = 0x80685600
+STREAMON, STREAMOFF = 0x40045612, 0x40045613
+OUTPUT_TYPE = struct.pack("I", 2)  # V4L2_BUF_TYPE_VIDEO_OUTPUT
+CAP_CAPTURE, CAP_OUTPUT = 1, 2
+CAP_READWRITE, CAP_STREAMING, CAP_DEVICE_CAPS = 0x01000000, 0x04000000, 0x80000000
 
 
 def label(path):
@@ -51,29 +57,72 @@ def standby_frame():
     return y.tobytes() + cb.resize(half).tobytes() + cr.resize(half).tobytes()
 
 
+def capabilities(fd):
+    caps = bytearray(104)
+    fcntl.ioctl(fd, QUERYCAP, caps)
+    driver, card = struct.unpack_from("16s32s", caps)
+    if driver.rstrip(b"\0") != b"v4l2 loopback" or card.rstrip(b"\0") != NAME.encode():
+        raise OSError("Not a Meowgi loopback")
+    all_caps, device_caps = struct.unpack_from("II", caps, 84)
+    return device_caps if all_caps & CAP_DEVICE_CAPS else all_caps
+
+
+def legacy_loopback(path):
+    # QUERYCAP reports the kernel version on Ubuntu, not the DKMS version.
+    try:
+        return Path("/sys/module/v4l2loopback/version").read_text().strip().startswith("0.12.")
+    except OSError:
+        # 0.12.7 exports neither MODULE_VERSION nor the newer state attribute.
+        return not (Path("/sys/class/video4linux") / Path(path).name / "state").exists() \
+            and not Path("/dev/v4l2loopback").exists()
+
+
+def set_format(fd):
+    # Linux struct v4l2_format aligns its 200-byte union to pointer width.
+    offset = struct.calcsize("@I0P")
+    fmt = bytearray(offset + 200)
+    fmt[:4] = OUTPUT_TYPE
+    struct.pack_into("II4sIII", fmt, offset, WIDTH, HEIGHT, b"YU12", 1, WIDTH, SIZE)
+    fcntl.ioctl(fd, 0xc0005605 | len(fmt) << 16, fmt)  # VIDIOC_S_FMT
+    if struct.unpack_from("II4s", fmt, offset) != (WIDTH, HEIGHT, b"YU12"):
+        raise OSError("Unexpected loopback format")
+
+
+def close_writer(fd, streaming):
+    try:
+        if streaming:
+            with contextlib.suppress(OSError):
+                fcntl.ioctl(fd, STREAMOFF, OUTPUT_TYPE)
+    finally:
+        os.close(fd)
+
+
 def open_writer(path):
     fd = os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_NOFOLLOW)
+    streaming = False
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        caps = bytearray(104)
-        fcntl.ioctl(fd, 0x80685600, caps)  # VIDIOC_QUERYCAP
-        driver, card = struct.unpack_from("16s32s", caps)
-        if (driver.rstrip(b"\0") != b"v4l2 loopback"
-                or card.rstrip(b"\0") != NAME.encode()):
-            raise OSError("Not a Meowgi loopback")
-        if not struct.unpack_from("I", caps, 84)[0] & 2:
-            raise OSError("Another app is feeding this camera")
-        # Linux struct v4l2_format aligns its 200-byte union to pointer width.
-        offset = struct.calcsize("@I0P")
-        fmt = bytearray(offset + 200)
-        struct.pack_into("I", fmt, 0, 2)  # V4L2_BUF_TYPE_VIDEO_OUTPUT
-        struct.pack_into("II4sIII", fmt, offset, WIDTH, HEIGHT, b"YU12", 1, WIDTH, SIZE)
-        fcntl.ioctl(fd, 0xc0005605 | len(fmt) << 16, fmt)  # VIDIOC_S_FMT
-        if struct.unpack_from("II4s", fmt, offset) != (WIDTH, HEIGHT, b"YU12"):
-            raise OSError("Unexpected loopback format")
-        return fd
+        caps = capabilities(fd)
+        legacy = legacy_loopback(path)
+        # A busy exclusive loopback advertises capture only. 0.12.7 can
+        # instead lose BOTH directions after the last write-only client
+        # exits (Debian #1040744). Negotiate output again only in that case.
+        if not caps & CAP_OUTPUT:
+            if caps & CAP_CAPTURE:
+                raise OSError("Camera already in capture mode · check other video apps")
+            if not (legacy and caps & CAP_READWRITE and caps & CAP_STREAMING):
+                raise OSError("Loopback has no video output · check the driver")
+        set_format(fd)
+        if legacy:
+            # In 0.12.x write(2) alone does not mark this opener as a
+            # writer, so the driver's close path never restores OUTPUT.
+            fcntl.ioctl(fd, STREAMON, OUTPUT_TYPE)
+            streaming = True
+            if not capabilities(fd) & CAP_CAPTURE:
+                raise OSError("Loopback did not enter capture mode")
+        return fd, streaming
     except Exception:
-        os.close(fd)
+        close_writer(fd, streaming)
         raise
 
 
@@ -87,6 +136,7 @@ class CameraOutput:
         self.error = ""
         self.last = 0.0
         self.fd = self.card = None
+        self.streaming = False
 
     def path(self):
         chosen = self.cfg["camera"]
@@ -110,8 +160,9 @@ class CameraOutput:
 
     def _release(self):
         if self.fd is not None:
-            os.close(self.fd)
+            close_writer(self.fd, self.streaming)
             self.fd = None
+            self.streaming = False
         self.ready = ""
 
     def _write(self, frame):
@@ -130,7 +181,7 @@ class CameraOutput:
     def _open(self, path):
         if self.fd is None or self.ready != path:
             self._release()
-            self.fd = open_writer(path)
+            self.fd, self.streaming = open_writer(path)
             self.ready = path
 
     def idle(self):
@@ -144,6 +195,7 @@ class CameraOutput:
                             self._standby()
                     elif not self.cfg.get("standby", True):
                         self._release()
+                        self.error = ""
                         delay = 1
                     else:
                         path = self.path()

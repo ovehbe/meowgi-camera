@@ -17,7 +17,10 @@ import threading
 import time
 
 from meowgi.audio import SOURCE, pactl
-from meowgi.webcam import SIZE, standby_frame
+from meowgi.webcam import (
+    CAP_CAPTURE, CAP_OUTPUT, SIZE, capabilities, close_writer, legacy_loopback,
+    open_writer, set_format, standby_frame,
+)
 from test_receiver import ReceiverTest
 
 
@@ -78,7 +81,7 @@ PAGE = b"""<!doctype html><video muted playsinline></video><script>
 </script>"""
 
 
-def check_chrome(profile, switch=None):
+def check_chrome(profile, switch=None, silent=False):
     finished = threading.Event()
     results = queue.Queue()
 
@@ -123,6 +126,8 @@ def check_chrome(profile, switch=None):
                 assert result["seconds"] > 0
                 if switch:
                     assert result["retained"] and result["advanced"]
+                elif silent:
+                    assert result["level"] < 0.001
                 else:
                     assert result["level"] > 0.02
             except Exception:
@@ -139,6 +144,36 @@ def sources():
     return pactl("list", "short", "sources")
 
 
+def mic_ids():
+    return [row.split()[0] for row in sources().splitlines()
+            if row.split()[1].startswith(SOURCE)]
+
+
+def check_loopback(path):
+    # On this disposable runner, reproduce a pre-0.4.8 plain-write exit.
+    # Some distributions already fixed the kernel side. Check both paths.
+    if legacy_loopback(path):
+        fd = os.open(path, os.O_RDWR | os.O_NONBLOCK | os.O_NOFOLLOW)
+        try:
+            if capabilities(fd) & CAP_OUTPUT:
+                set_format(fd)
+                assert os.write(fd, standby_frame()) == SIZE
+        finally:
+            os.close(fd)
+        with open(path, "r+b", buffering=0) as probe:
+            print("Device caps after legacy writer exit:", hex(capabilities(probe)), flush=True)
+    for _ in range(2):
+        fd, streaming = open_writer(path)
+        try:
+            assert os.write(fd, standby_frame()) == SIZE
+            assert capabilities(fd) & CAP_CAPTURE
+        finally:
+            close_writer(fd, streaming)
+        with open(path, "r+b", buffering=0) as probe:
+            assert capabilities(probe) & CAP_OUTPUT
+    print("PASS: loopback recovered and reopened twice without a driver reload", flush=True)
+
+
 def wait(test, timeout=6):
     deadline = time.monotonic() + timeout
     while not test():
@@ -152,10 +187,13 @@ def test():
     client = ReceiverTest()
     client.setUp()
     pc = client.r
+    check_loopback(os.environ["MEOWGI_TEST_CAMERA"])
     pc.standby()
     stop = threading.Event()
     try:
-        wait(lambda: pc.camera.ready)
+        wait(lambda: pc.camera.ready and pc.microphone.source and mic_ids())
+        initial = mic_ids()
+        assert len(initial) == 1 and not pc.online and pc.voice is None
         def read_frame():
             return subprocess.check_output([
                 "ffmpeg", "-v", "error", "-f", "v4l2", "-i", pc.camera.ready,
@@ -163,7 +201,9 @@ def test():
             ], timeout=8)[:SIZE]
         idle = read_frame()
         assert idle == standby_frame()
-        print("PASS: browser-ready standby before a phone streams", flush=True)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            check_chrome(Path(tmp), silent=True)
+        print("PASS: Chrome opened standby video and silent mic without a phone", flush=True)
         live, reply = client.connect("live", rotation=0)
         assert reply["ok"], reply
         with subprocess.Popen([
@@ -188,7 +228,7 @@ def test():
 
             try:
                 threading.Thread(target=frames, daemon=True).start()
-                assert SOURCE not in sources()
+                assert mic_ids() == initial
                 mic, ack = client.connect("mic", stream=reply["stream"])
                 assert ack["ok"], ack
                 threading.Thread(target=audio, daemon=True).start()
@@ -200,20 +240,38 @@ def test():
                 with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
                     check_chrome(Path(tmp))
                 print("PASS: Chrome received video and non-silent microphone samples via TLS", flush=True)
+
+                def disconnect():
+                    stop.set()
+                    mic.close()
+                    wait(lambda: not pc.voice.active)
+                    assert mic_ids() == initial
+                    live.close()
+                    wait(lambda: not pc.live and not pc.camera.live)
+                    assert mic_ids() == initial
+
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+                    check_chrome(Path(tmp), switch=disconnect)
+                print("PASS: Chrome kept both tracks through phone disconnect", flush=True)
             finally:
                 stop.set()
                 video.terminate()
                 video.wait(timeout=4)
-        mic.close()
-        wait(lambda: not pc.voice.active)
-        assert SOURCE in sources()  # silence until video ends
-        live.close()
-        wait(lambda: not pc.live and SOURCE not in sources())
         assert read_frame() == idle
-        print("PASS: mute, microphone removal and standby after disconnect", flush=True)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            check_chrome(Path(tmp), silent=True)
+        assert mic_ids() == initial
+        # Simulate the audio service losing a module. Only unload our test input.
+        source = pc.microphone.source
+        assert source._owner() == source.module
+        pactl("unload-module", source.module)
+        wait(lambda: pc.microphone.source not in (None, source) and len(mic_ids()) == 1)
+        print("PASS: silent after disconnect, automatic mic recovery without duplicates", flush=True)
     finally:
         pc.close_media()
         client.doCleanups()
+    wait(lambda: not mic_ids())
+    print("PASS: clean microphone removal on receiver quit", flush=True)
 
 
 if __name__ == "__main__":

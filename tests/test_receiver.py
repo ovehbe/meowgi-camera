@@ -256,8 +256,9 @@ class ReceiverTest(unittest.TestCase):
     def test_mic_requires_current_session_and_stops_on_forget(self):
         from meowgi.audio import Voice, BLOCK
         self.assertFalse(self.connect("mic", stream="no-video")[1]["ok"])
-        voice = self.r.voice = Voice(self.dev)
-        self.addCleanup(voice.close)
+        self.r.cfg["mic_standby"] = False
+        voice = self.r.voice = Voice(self.dev, self.r.microphone)
+        self.addCleanup(self.r.close_media)
         with patch("meowgi.audio.Source") as source:
             self.assertFalse(self.connect("mic", stream="stale")[1]["ok"])
             voice.device = uuid.uuid4().hex
@@ -284,6 +285,7 @@ class ReceiverTest(unittest.TestCase):
                 time.sleep(.01)
             self.assertFalse(voice.active)
             voice.close()
+            self.r.microphone.close()
             source.return_value.close.assert_called_once()
 
     def test_standby_card_and_fixed_decoder(self):
@@ -299,7 +301,7 @@ class ReceiverTest(unittest.TestCase):
         self.assertEqual(len(raw), 4 * SIZE)
         output = CameraOutput(self.r.cfg)
         with patch("meowgi.webcam.label", return_value="Meowgi Camera"), \
-             patch("meowgi.webcam.open_writer", return_value=12345) as opened, \
+             patch("meowgi.webcam.open_writer", return_value=(12345, False)) as opened, \
              patch("meowgi.webcam.os.write", return_value=SIZE) as sent, \
              patch("meowgi.webcam.os.close"):
             output.card = idle

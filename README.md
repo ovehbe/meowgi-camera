@@ -10,20 +10,26 @@ Android 8 or later, with full-screen previews for portrait phones like the Qin F
 
 | Download | When to install |
 | --- | --- |
-| [Android APK 0.4.7](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.7/meowgi-camera-0.4.7.apk) | On your phone |
-| [Linux receiver 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.7/meowgi-camera_0.4.0-1_all.deb) | On each computer |
-| [Webcam add-on 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.7/meowgi-camera-webcam_0.4.0-1_all.deb) | Optional [virtual camera setup](#webcam) |
-| [Wingpanel add-on 0.3.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.7/meowgi-camera-wingpanel_0.3.0-1_amd64.deb) | Optional native panel icon on elementary OS 8 (amd64) |
-| [F22 Pro Key Mapper ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.7/Meowgi-Camera-F22-Pro-Key-Mapper.zip) | Optional [one-group import](#key-mapper) for the physical keypad |
+| [Android APK 0.4.7](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.8/meowgi-camera-0.4.7.apk) | On your phone |
+| [Linux receiver 0.4.8](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.8/meowgi-camera_0.4.8-1_all.deb) | On each computer |
+| [Webcam add-on 0.4.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.8/meowgi-camera-webcam_0.4.0-1_all.deb) | Optional [virtual camera setup](#webcam) |
+| [Wingpanel add-on 0.3.0](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.8/meowgi-camera-wingpanel_0.3.0-1_amd64.deb) | Optional native panel icon on elementary OS 8 (amd64) |
+| [F22 Pro Key Mapper ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.8/Meowgi-Camera-F22-Pro-Key-Mapper.zip) | Optional [one-group import](#key-mapper) for the physical keypad |
 
-**Upgrading from 0.4.x?** Install just the APK over your existing app. Pairings, queued captures and mappings carry over. No Linux update or profile reimport is needed. If you previously mapped Back to do nothing, disable that mapping so Back can close menus.
+**Upgrading from 0.4.7?** Update just the Linux receiver. Quit Meowgi from its tray menu or **Preferences → Quit receiver**, install the package below in your download folder, then reopen Meowgi. Closing the window alone normally keeps the old process running. Keep the existing webcam add-on, phone app, panel and Key Mapper profile. Pairings and captures carry over.
+
+```sh
+sudo apt install ./meowgi-camera_0.4.8-1_all.deb
+```
+
+For older phone versions, install the 0.4.7 APK over your existing app. If you previously mapped Back to do nothing, disable that mapping so Back can close menus.
 
 <details>
 <summary>Updating from 0.1–0.3</summary>
 
 For earlier previews, install the new APK over the existing one and open it. **Keep app data and leave the old app installed until Android updates it.** The package ID and signing certificate are unchanged. Existing pairing, active session and pending items migrate in place. The phone also publishes any pending originals to the gallery. Originals already delivered and removed by 0.1.0 remain on their original PC.
 
-If your Linux receiver is older than 0.4.0, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. All 22 Key Mapper components remain available. Upgrade both apps for microphone support. The 0.3.0 Wingpanel add-on still works with the 0.4.0 receiver. The [webcam add-on](#webcam) is a separate download.
+If your Linux receiver is older than 0.4.8, quit the running app from Preferences or the tray. Install the update for your desktop below, then reopen Meowgi. Its device trust list, index and files carry over. All 22 Key Mapper components remain available. Upgrade both apps for microphone support. The 0.3.0 Wingpanel add-on still works with the 0.4.8 receiver. The [webcam add-on](#webcam) is a separate download.
 
 </details>
 
@@ -38,16 +44,16 @@ If your Linux receiver is older than 0.4.0, quit the running app from Preference
 **elementary OS 8** on Intel or AMD PCs
 
 ```sh
-sudo apt install ./meowgi-camera_0.4.0-1_all.deb ./meowgi-camera-wingpanel_0.3.0-1_amd64.deb
+sudo apt install ./meowgi-camera_0.4.8-1_all.deb ./meowgi-camera-wingpanel_0.3.0-1_amd64.deb
 ```
 
 **Ubuntu 24.04** and other desktops with an AppIndicator host
 
 ```sh
-sudo apt install ./meowgi-camera_0.4.0-1_all.deb
+sudo apt install ./meowgi-camera_0.4.8-1_all.deb
 ```
 
-The release includes [SHA256SUMS](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.7/SHA256SUMS). To verify the files you downloaded, run `sha256sum --check --ignore-missing SHA256SUMS` in their folder. Check that all your downloads report OK.
+The release includes [SHA256SUMS](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.8/SHA256SUMS). To verify the files you downloaded, run `sha256sum --check --ignore-missing SHA256SUMS` in their folder. Check that all your downloads report OK.
 
 Your pictures go to `~/Pictures/Meowgi Camera/`. The gear button sets the capture root, paste permission, paste chord and virtual camera device. New sessions use the new root. Existing sessions keep their original directory.
 
@@ -81,7 +87,7 @@ The first pairing receives photos and video taken before any PC was paired. Late
 
 ## Key Mapper
 
-**F22 Pro quick setup** · [Download the ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.7/Meowgi-Camera-F22-Pro-Key-Mapper.zip) · [Key Mapper on GitHub](https://github.com/keymapperorg/KeyMapper) · [Profiles and contributions](keymapper/)
+**F22 Pro quick setup** · [Download the ZIP](https://github.com/ovehbe/meowgi-camera/releases/download/v0.4.8/Meowgi-Camera-F22-Pro-Key-Mapper.zip) · [Key Mapper on GitHub](https://github.com/keymapperorg/KeyMapper) · [Profiles and contributions](keymapper/)
 
 1. Open Meowgi Camera once. Install Key Mapper, enable its accessibility service and back up any existing mappings.
 2. In Key Mapper choose **Import**, select the ZIP without extracting it, then choose **Append** if prompted. Import only once.
@@ -187,12 +193,18 @@ On elementary OS 8 the optional native Wingpanel package adds a camera icon whil
 Download the **receiver** and **webcam** packages from [Downloads](#downloads). Quit the old receiver, open a terminal in the download folder and run this once.
 
 ```sh
-sudo apt install "linux-headers-$(uname -r)" ./meowgi-camera_0.4.0-1_all.deb ./meowgi-camera-webcam_0.4.0-1_all.deb
+sudo apt install "linux-headers-$(uname -r)" ./meowgi-camera_0.4.8-1_all.deb ./meowgi-camera-webcam_0.4.0-1_all.deb
 ```
 
 The optional **Wingpanel** add-on supplies only the tray icon on elementary OS. You can keep the one you installed with 0.3. The webcam package brings in the distribution's v4l2loopback DKMS driver and v4l-utils. A one-shot system service registers **Meowgi Camera** at installation and at boot. It tries /dev/video42 first, then the next free number up to 63. The desktop receiver runs as your user. Install the receiver alone if you only want photos and recordings.
 
-If Secure Boot requests key enrollment, finish Ubuntu's Machine Owner Key enrollment on reboot. Leave Secure Boot enabled. After any required reboot, start Meowgi Camera and open **Preferences → Webcam**. A working setup shows **Standby** and the device path.
+If Secure Boot requests key enrollment, finish Ubuntu's Machine Owner Key enrollment on reboot. Leave Secure Boot enabled. After any required reboot, start Meowgi Camera and open **Preferences → Webcam**. A working setup shows **Standby** and the device path, plus **Standby · silent** under the microphone.
+
+### Choose both devices before your phone connects
+
+Leave **Start Meowgi Camera at login** and **Keep receiving when I close the window** enabled. In **Preferences → Webcam**, the camera and microphone each have a **Keep … visible between calls** switch. Both default on with the webcam add-on. The camera supplies a standby picture and the microphone supplies local silence. You can select them in Chrome, OBS or a meeting app even with your phone switched off. You can also run `meowgictl media` to check the devices without showing your phone IDs or capture paths.
+
+Keep the receiver running in the tray or dock. Choosing **Quit receiver** or signing out ends standby. Receiver-only installs for photography can leave the virtual microphone off.
 
 ### Use in a call
 
@@ -200,20 +212,20 @@ If Secure Boot requests key enrollment, finish Ubuntu's Machine Owner Key enroll
 2. Hold the phone in the orientation you want. Start **Webcam** using your mapped button (suggested **6**) or the camera actions menu. Keep the app visible. Look for **LIVE** and **MIC ON**. If you use PC speakers, try headphones to prevent echo.
 3. Open or refresh your meeting app. Select **Meowgi Camera** for video and **Meowgi Microphone** separately for audio. Allow the website both permissions. Some camera apps offer video only. In Chrome check **Settings → Privacy and security → Site settings → Camera** and **Microphone**. A sandboxed app may require its own camera and microphone permissions.
 4. To show an object and then return to your face, tap **Flip** at the lower left. It replaces **Video** during a call. If controls are hidden, hold the preview to reveal them or use your **Switch camera** mapping (`*` in the suggested layout, `dev.meowgi.camera/.SwitchCamera`). The **LIVE** badge shows **Rear** or **Front**. The picture may pause briefly. Your microphone stays on or muted as you left it.
-5. Tap the **LIVE** badge to turn off the phone microphone. The virtual source stays available with silence until video stops. To re-enable it, tap the badge, enable the microphone and save. Mute persists for the next call. Stop streaming with your mapped button or **End live**. Check the selected microphone in the meeting app if you end the phone stream during a call. Some apps switch to a physical input when the virtual source disappears.
+5. Tap the **LIVE** badge to turn off the phone microphone. The virtual input goes silent. To re-enable it, tap the badge, enable the microphone and save. Mute persists for the next call. Stop streaming with your mapped button or **End live**. With standby enabled the same two inputs remain available after the phone disconnects. If you disable standby, check your meeting app’s chosen input when a call ends. Some apps switch to a physical mic when a virtual source disappears.
 
 **When you flip.** Zoom returns to 1×, exposure compensation to zero and the torch switches off. Wait for the new picture before flipping again. If a lens fails to start, Meowgi tries to restore the previous one. You can use **End live** during the switch. For a local MP4, stop recording before changing lenses.
 
-**If you see green lines after a flip**, open **••• → Webcam settings**, scroll down, turn on **Restart webcam on flip** and tap **Save**. Tap **Flip** to change cameras, then flip back if needed. This setting takes effect on the next flip and stays on until you disable it. It ends the stream and starts a fresh one on the selected camera, using the same primary computer. Expect a short pause or standby picture. The phone remembers your mute setting. The virtual microphone disconnects during this restart, so check which input your meeting app selected before speaking. Keep this switch off for continuous microphone audio.
+**If you see green lines after a flip**, open **••• → Webcam settings**, scroll down, turn on **Restart webcam on flip** and tap **Save**. Tap **Flip** to change cameras, then flip back if needed. This setting takes effect on the next flip and stays on until you disable it. It ends the stream and starts a fresh one on the selected camera, using the same primary computer. Expect a short pause or standby picture. The phone remembers your mute setting. The Linux receiver keeps the virtual microphone available with silence during this restart when microphone standby is enabled. Keep this switch off for continuous microphone audio.
 
-**Privacy.** A local standby picture keeps the device visible to browsers while Meowgi is running. It does not activate the phone. Disable **Keep Meowgi Camera visible between calls** to show the camera only while streaming. In that case, start the phone before opening the camera picker. The **Allow microphone audio** switch on Linux can block incoming audio. After re-enabling it, restart the stream. The live session sends audio and video only to the primary, with no media saved or queued.
+**Privacy.** Selecting a standby device on Linux never starts a phone sensor. Only the phone can start a live stream. If you turn off **Allow microphone audio from a live phone**, Linux disconnects incoming audio and removes the virtual input. After re-enabling it, restart the stream. The live session sends audio and video only to the primary, with no media saved or queued.
 
 **Quality.** The phone sends H.264 over a dedicated TLS connection. It requests 30 fps, one keyframe per second and a 3.5 Mbit/s or 1.8 Mbit/s target. Select 480p in **Webcam settings** for lower bandwidth. A separate encrypted connection carries mono PCM at 48 kHz. The Meowgi device keeps a stable 1280 × 720 frame for standby and video. Portrait and other aspect ratios fit without stretching. Lower capture resolutions stay lower-detail even when scaled to this output. Stop and restart after rotating the phone or changing resolution.
 
 ### Diagnose setup
 
 ```sh
-meowgictl status
+meowgictl media
 v4l2-ctl --list-devices
 systemctl status meowgi-webcam.service --no-pager
 dkms status
@@ -222,10 +234,12 @@ pactl info
 pactl list short sources
 ```
 
+- **Camera worked once, then disappeared.** Older receivers could incorrectly report “Another app is feeding this camera” on [v4l2loopback 0.12.7](https://bugs.debian.org/1040744). If `v4l2-ctl -d /dev/video42 -D` shows device caps `0x05200000` with neither video direction, quit the old receiver, install 0.4.8 and reopen it. It recovers the named Meowgi device without unloading a driver. Use the actual camera path if different. A separate message about a missing `/dev/video0` does not diagnose video42.
+- **Already in capture mode.** Another producer may be active. Check `fuser -v /dev/video42` and close any other producer you recognize. Meowgi retries automatically and leaves occupied devices alone.
 - **No device**. Check the kernel headers for the running kernel, DKMS build and any pending Secure Boot enrollment. After fixing the problem run `sudo systemctl restart meowgi-webcam.service`. If another camera already uses v4l2loopback, the service preserves it. A conflicting configuration may require a shared multi-device setup. Avoid unloading a module used by DroidCam, OBS or an active call.
 - **Existing loopback**. If you already have a spare, writable V4L2 output device, you can skip the add-on. Under **Preferences → Webcam** turn off automatic discovery and enter that device path. Choose only a spare loopback you control. Custom devices with other names get video while live and keep their own format negotiation. The receiver supplies standby only to a verified Meowgi loopback.
 - **Access denied**. Check the path from `meowgictl status` with `ls -l` and `getfacl` in the active desktop session. If it is your Meowgi device, a temporary per-user ACL can help. For example, for device 42 use `sudo setfacl -m u:"$USER":rw /dev/video42`. This permission lasts until the device is recreated. Never run the receiver as root.
-- **Audio missing**. Check the phone permission, **MIC ON**, the primary computer, Linux's audio switch and the site's input selection. The session needs PipeWire with the PulseAudio compatibility service or a PulseAudio server with `module-pipe-source`. Check `pactl list short sources` while audio is enabled. The source name is `meowgi_camera_mic`. No sound module is loaded at boot.
+- **Audio missing**. Check the phone permission, **MIC ON**, the primary computer, Linux's audio switch and the site's input selection. The session needs PipeWire with the PulseAudio compatibility service or a PulseAudio server with `module-pipe-source`. Check `pactl list short sources` for `meowgi_camera_mic`. A suspended input with no listeners is normal. If the audio service restarts, Meowgi tries to recreate the source. Reopen your meeting app’s audio picker if it does not rediscover the device.
 
 ## Troubleshooting
 

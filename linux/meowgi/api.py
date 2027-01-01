@@ -65,14 +65,22 @@ class API:
         if cmd == "show":
             self.show()
             return "Opened"
-        if cmd == "status":
+        if cmd in ("status", "media"):
+            media = dict(
+                microphone=bool(getattr(r.voice, "active", False)),
+                microphone_status=r.microphone.detail(),
+                microphone_standby=r.microphone.standby(),
+                camera=r.camera.path(),
+                camera_status=r.camera.detail(),
+                camera_standby=r.cfg.get("standby", True),
+            )
+            if cmd == "media":
+                return media
             return dict(
+                **media,
                 connected=dict(r.online.copy().values()),
                 phones={d: info["name"] for d, info in r.cfg["devices"].copy().items()},
                 live=r.live,
-                microphone=bool(getattr(r.voice, "active", False)),
-                camera=r.camera.path(),
-                camera_status=r.camera.detail(),
                 root=str(r.store.root),
                 transfers=list(r.store.progress.copy().values()),
                 notice=r.notice,
@@ -98,7 +106,7 @@ def cli():
 
     p = argparse.ArgumentParser(description="Meowgi Camera · local automation")
     sub = p.add_subparsers(dest="op", required=True)
-    for c in ("status", "sessions", "show"):
+    for c in ("status", "media", "sessions", "show"):
         sub.add_parser(c)
     recent = sub.add_parser("recent")
     recent.add_argument("--limit", type=int, default=20)

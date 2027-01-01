@@ -12,6 +12,7 @@ for i in {1..40}; do
 done
 test "$(stat -c %a "$state/meowgi-camera.sock")" = 600
 meowgictl status
+meowgictl media
 meowgictl sessions
 meowgictl recent
 meowgi-camera
